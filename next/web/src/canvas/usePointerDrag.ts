@@ -1,7 +1,6 @@
 import { useRef, useState, type PointerEvent } from "react";
 import type { Item, Pin, Pt, Scene } from "../../wasm/trident";
-import { applyWorkspaceEdit, DOC_URI } from "../editor/document";
-import { lsp } from "../lsp/client";
+import { commitCanvasEdit } from "./canvasEdit";
 import { sceneStore } from "./sceneStore";
 
 /**
@@ -83,8 +82,7 @@ export function usePointerDrag(scene: Scene | undefined, getScale: () => number)
     setDrag(null);
     if (!s?.moved) return;
     try {
-      const edit = await lsp.canvasEdit(DOC_URI, { type: "SetRect", key: s.key, x: s.local.x, y: s.local.y });
-      applyWorkspaceEdit(edit);
+      await commitCanvasEdit({ type: "SetRect", key: s.key, x: s.local.x, y: s.local.y });
     } finally {
       sceneStore.setPins([]);
     }

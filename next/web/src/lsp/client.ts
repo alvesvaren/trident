@@ -44,7 +44,8 @@ class LspClient {
     }
   }
 
-  private request<T>(method: string, params: unknown): Promise<T> {
+  /** Sends a request and resolves with its result, or rejects with the server's error. */
+  request<T>(method: string, params: unknown): Promise<T> {
     const id = this.nextId++;
     this.worker.postMessage({ jsonrpc: "2.0", id, method, params });
     return new Promise<T>((resolve, reject) => {
@@ -52,7 +53,7 @@ class LspClient {
     });
   }
 
-  private notify(method: string, params: unknown) {
+  notify(method: string, params: unknown) {
     this.worker.postMessage({ jsonrpc: "2.0", method, params });
   }
 

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Pin } from "../../wasm/trident";
-import { DOC_URI, model } from "../editor/document";
+import { activeDocument, onActiveDocumentChange } from "../editor/document";
 import { lsp, type SceneResult } from "../lsp/client";
 
 /**
@@ -17,8 +17,22 @@ class SceneStore {
   /** How long the last scene took, round trip included. */
   lastDurationMs = 0;
 
+  private stopWatching: () => void = () => {};
+
   constructor() {
-    model.onDidChangeContent(() => this.invalidate());
+    this.watchActive();
+    onActiveDocumentChange(() => {
+      this.result = null;
+      this.pins = [];
+      this.watchActive();
+    });
+  }
+
+  /** Redraws whenever the active document's text changes. */
+  private watchActive() {
+    this.stopWatching();
+    const listener = activeDocument().model.onDidChangeContent(() => this.invalidate());
+    this.stopWatching = () => listener.dispose();
     this.invalidate();
   }
 
@@ -45,7 +59,7 @@ class SceneStore {
     this.inFlight = true;
     const started = performance.now();
     try {
-      this.result = await lsp.scene(DOC_URI, this.pins);
+      this.result = await lsp.scene(activeDocument().uri, this.pins);
       this.lastDurationMs = performance.now() - started;
       for (const listener of this.listeners) listener();
     } finally {

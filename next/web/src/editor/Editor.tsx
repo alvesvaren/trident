@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { model, setActiveEditor } from "./document";
+import { activeDocument, setActiveEditor, useActiveDocument } from "./document";
 import { monaco } from "./monaco";
 
 /** Mounts a Monaco editor on the document model for as long as the element exists. */
@@ -10,7 +10,7 @@ function useMonacoEditor(theme: "light" | "dark") {
   useEffect(() => {
     if (!container.current) return;
     const instance = monaco.editor.create(container.current, {
-      model,
+      model: activeDocument().model,
       automaticLayout: true,
       minimap: { enabled: false },
       fontFamily: "'Fira Code VF', ui-monospace, monospace",
@@ -26,6 +26,11 @@ function useMonacoEditor(theme: "light" | "dark") {
       instance.dispose();
     };
   }, []);
+
+  const { model } = useActiveDocument();
+  useEffect(() => {
+    if (editor.current && editor.current.getModel() !== model) editor.current.setModel(model);
+  }, [model]);
 
   useEffect(() => {
     monaco.editor.setTheme(theme === "dark" ? "trident-dark" : "trident-light");

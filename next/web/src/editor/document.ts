@@ -18,7 +18,11 @@ Circle --|> Shape
 Shape ..|> Drawable
 `;
 
-export const DOC_URI = "trident:///doc-1.trd";
+/** An open document: its URI and the Monaco model that holds its text and undo stack. */
+export interface OpenDocument {
+  uri: string;
+  model: monaco.editor.ITextModel;
+}
 
 function loadText(): string {
   try {
@@ -36,18 +40,42 @@ function save(text: string) {
   }
 }
 
-/** The document's text. The Monaco model is its only copy, and its undo stack. */
-export const model = monaco.editor.createModel(loadText(), LANGUAGE_ID, monaco.Uri.parse(DOC_URI));
-model.setEOL(monaco.editor.EndOfLineSequence.LF);
+/** Opens a model for `uri`, keeps the language server in sync with it, and saves it on change. */
+function open(uri: string, text: string, onSave: (text: string) => void): OpenDocument {
+  const model = monaco.editor.createModel(text, LANGUAGE_ID, monaco.Uri.parse(uri));
+  model.setEOL(monaco.editor.EndOfLineSequence.LF);
+  lsp.didOpen(uri, model.getValue(), model.getVersionId());
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  model.onDidChangeContent(() => {
+    lsp.didChange(uri, model.getValue(), model.getVersionId());
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => onSave(model.getValue()), SAVE_DELAY_MS);
+  });
+  return { uri, model };
+}
 
-lsp.didOpen(DOC_URI, model.getValue(), model.getVersionId());
+let active: OpenDocument = open("trident:///doc-1.trd", loadText(), save);
+const activeListeners = new Set<() => void>();
 
-let saveTimer: ReturnType<typeof setTimeout> | undefined;
-model.onDidChangeContent(() => {
-  lsp.didChange(DOC_URI, model.getValue(), model.getVersionId());
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => save(model.getValue()), SAVE_DELAY_MS);
-});
+/** The document shown in the editor and on the canvas. */
+export function activeDocument(): OpenDocument {
+  return active;
+}
+
+export function setActiveDocument(doc: OpenDocument) {
+  active = doc;
+  for (const listener of activeListeners) listener();
+}
+
+/** Calls `listener` whenever another document becomes active. Returns an unsubscribe function. */
+export function onActiveDocumentChange(listener: () => void): () => void {
+  activeListeners.add(listener);
+  return () => activeListeners.delete(listener);
+}
+
+export function useActiveDocument(): OpenDocument {
+  return useSyncExternalStore(onActiveDocumentChange, activeDocument);
+}
 
 const SEVERITY: Record<number, monaco.MarkerSeverity> = {
   1: monaco.MarkerSeverity.Error,
@@ -56,7 +84,7 @@ const SEVERITY: Record<number, monaco.MarkerSeverity> = {
   4: monaco.MarkerSeverity.Hint,
 };
 
-const toMonacoRange = (r: Range) => new monaco.Range(r.start.line + 1, r.start.character + 1, r.end.line + 1, r.end.character + 1);
+export const toMonacoRange = (r: Range) => new monaco.Range(r.start.line + 1, r.start.character + 1, r.end.line + 1, r.end.character + 1);
 
 function toMarker(d: Diagnostic): monaco.editor.IMarkerData {
   const range = toMonacoRange(d.range);
@@ -72,26 +100,19 @@ function toMarker(d: Diagnostic): monaco.editor.IMarkerData {
 }
 
 lsp.onDiagnostics(({ uri, diagnostics }) => {
-  if (uri === DOC_URI) monaco.editor.setModelMarkers(model, "trident", diagnostics.map(toMarker));
+  const model = monaco.editor.getModel(monaco.Uri.parse(uri));
+  if (model) monaco.editor.setModelMarkers(model, "trident", diagnostics.map(toMarker));
 });
 
-const subscribe = (onChange: () => void) => {
-  const listener = model.onDidChangeContent(onChange);
-  return () => listener.dispose();
-};
-
-/** Re-renders when the text changes. Returns the model's version id. */
-export function useSourceVersion(): number {
-  return useSyncExternalStore(subscribe, () => model.getVersionId());
-}
-
-/** Applies a server edit as one undo step. */
+/** Applies a server edit to the documents it names, each as one undo step. */
 export function applyWorkspaceEdit(edit: WorkspaceEdit) {
-  const edits = edit.changes?.[DOC_URI] ?? [];
-  if (edits.length === 0) return;
-  model.pushStackElement();
-  model.pushEditOperations([], edits.map(e => ({ range: toMonacoRange(e.range), text: e.newText })), () => null);
-  model.pushStackElement();
+  for (const [uri, edits] of Object.entries(edit.changes ?? {})) {
+    const model = monaco.editor.getModel(monaco.Uri.parse(uri));
+    if (!model || edits.length === 0) continue;
+    model.pushStackElement();
+    model.pushEditOperations([], edits.map(e => ({ range: toMonacoRange(e.range), text: e.newText })), () => null);
+    model.pushStackElement();
+  }
 }
 
 let activeEditor: monaco.editor.IStandaloneCodeEditor | undefined;
