@@ -93,11 +93,7 @@ impl What<'_> {
 }
 
 pub fn tokens<'a>(src: &'a str, file: &'a File) -> Vec<Tok<'a>> {
-    let mut out: Vec<Tok<'a>> = lines::split(src)
-        .iter()
-        .filter_map(|l| l.comment)
-        .map(|span| Tok { span, what: What::Comment })
-        .collect();
+    let mut out: Vec<Tok<'a>> = lines::split(src).iter().filter_map(|l| l.comment).map(|span| Tok { span, what: What::Comment }).collect();
     walk(src, &file.items, &mut out);
     out.sort_by_key(|t| t.span.start);
     out

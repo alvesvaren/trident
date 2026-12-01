@@ -4,9 +4,9 @@ use crate::syntax::diagnostic::{Diagnostic, LocatedDiagnostic};
 use crate::syntax::lines;
 use crate::syntax::text::{LineIndex, Range, Span, TextEdit};
 
+use super::super::diagnostics;
 use super::super::parse::suggest_keyword;
 use super::super::vocab::Algorithm;
-use super::super::diagnostics;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodeAction {

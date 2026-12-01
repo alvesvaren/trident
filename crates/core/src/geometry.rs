@@ -84,21 +84,11 @@ impl Rect {
     pub fn union(&self, o: &Rect) -> Rect {
         let x = self.x.min(o.x);
         let y = self.y.min(o.y);
-        Rect::new(
-            x,
-            y,
-            self.right().max(o.right()) - x,
-            self.bottom().max(o.bottom()) - y,
-        )
+        Rect::new(x, y, self.right().max(o.right()) - x, self.bottom().max(o.bottom()) - y)
     }
 
     pub fn inflate(&self, by: f64) -> Rect {
-        Rect::new(
-            self.x - by,
-            self.y - by,
-            self.w + 2.0 * by,
-            self.h + 2.0 * by,
-        )
+        Rect::new(self.x - by, self.y - by, self.w + 2.0 * by, self.h + 2.0 * by)
     }
 
     pub fn overlaps(&self, o: &Rect) -> bool {
@@ -111,22 +101,13 @@ use crate::scene::Outline;
 /// Corners of an upward-pointing isosceles triangle filling `rect`, apex first.
 pub fn triangle_corners(rect: Rect) -> [Pt; 3] {
     let Rect { x, y, w, h } = rect;
-    [
-        Pt::new(x + w / 2.0, y),
-        Pt::new(x + w, y + h),
-        Pt::new(x, y + h),
-    ]
+    [Pt::new(x + w / 2.0, y), Pt::new(x + w, y + h), Pt::new(x, y + h)]
 }
 
 /// Corners of the diamond inscribed in `rect`, starting at the top.
 pub fn diamond_corners(rect: Rect) -> [Pt; 4] {
     let c = rect.center();
-    [
-        Pt::new(c.x, rect.y),
-        Pt::new(rect.right(), c.y),
-        Pt::new(c.x, rect.bottom()),
-        Pt::new(rect.x, c.y),
-    ]
+    [Pt::new(c.x, rect.y), Pt::new(rect.right(), c.y), Pt::new(c.x, rect.bottom()), Pt::new(rect.x, c.y)]
 }
 
 /// The smallest `t > 0` where the ray `origin + t * dir` crosses the polygon's boundary.
@@ -164,11 +145,7 @@ pub fn rect_boundary(rect: Rect, origin: Pt, toward: Pt) -> Pt {
         }
     };
     let t = axis_t(d.x, rect.w / 2.0, c.x, origin.x).min(axis_t(d.y, rect.h / 2.0, c.y, origin.y));
-    if t.is_finite() && t >= 0.0 {
-        along(origin, d, t)
-    } else {
-        origin
-    }
+    if t.is_finite() && t >= 0.0 { along(origin, d, t) } else { origin }
 }
 
 /// Where the ray from the centre of `rect` towards `toward` meets the inscribed ellipse.
@@ -179,10 +156,7 @@ pub fn ellipse_boundary(rect: Rect, toward: Pt) -> Pt {
         return c;
     }
     let angle = d.y.atan2(d.x);
-    Pt::new(
-        c.x + rect.w / 2.0 * angle.cos(),
-        c.y + rect.h / 2.0 * angle.sin(),
-    )
+    Pt::new(c.x + rect.w / 2.0 * angle.cos(), c.y + rect.h / 2.0 * angle.sin())
 }
 
 /// Where the ray from `origin` towards `toward` leaves the diamond inscribed in `rect`.

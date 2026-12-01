@@ -93,7 +93,7 @@ Every directional arrow has a reversed form, such as `<--`, `<|--` or `--*`. Rel
 
 ### Canvas
 
-- Drag nodes and groups to pin them, drag the handles to resize, and click the lock to unpin. **Unlock all** removes every `@pos`. Each action is one undo step, and comments and formatting elsewhere stay as written.
+- Drag nodes and groups to pin them, drag the handles to resize, and click the lock to unpin. **Unlock all** removes every `@pos`. Each action is one undo step and never touches a comment. With **Auto** off, it changes only the lines it must. With **Auto** on, the file comes back formatted.
 - Zoom, pan (middle button anywhere, or left button on the background), fit, and light or dark theme.
 - Export SVG, or PNG at 1x, 2x or 5x.
 
@@ -114,6 +114,7 @@ Checks:
 ```sh
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --check
 cd web && pnpm lint && pnpm test && pnpm build
 cd e2e && pnpm install --ignore-workspace && pnpm exec playwright test
 ```
@@ -151,7 +152,7 @@ TypeScript types for everything that crosses the worker boundary are generated f
 | A shape keyword | `vocab.rs` (`NodeKind`, outline, docs), its outline in `geometry.rs`, and sizing in `measure.rs` |
 | A layout algorithm | a file in `diagrams/class/layout/` and one `Algorithm` variant in `vocab.rs` |
 | A text markup style | `syntax/markup.rs`, `Run` in `scene.rs`, `web/src/canvas/TextRuns.tsx` |
-| A diagram kind, such as `sequence Name { … }` | a module in `diagrams/<kind>/` and one keyword-dispatch entry. No frontend change while it fits `Scene`. |
+| A diagram kind, such as `sequence Name { … }` | a module in `diagrams/<kind>/`. Class content is the whole file today, so the first block kind also adds keyword dispatch to `parse.rs` and `lib.rs`. After that, each kind is a module plus one dispatch entry. No frontend change while it fits `Scene`. |
 | An editor feature | a function in `diagrams/class/ide/`, a handler in `crates/lsp/src/language.rs`, a provider in `web/src/editor/language.ts` |
 
 Exhaustive `match` in Rust and `satisfies Record<…>` in TypeScript make the compilers point at every place a new variant must be handled.

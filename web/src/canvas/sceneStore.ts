@@ -4,9 +4,10 @@ import { activeDocument, onActiveDocumentChange } from "../editor/document";
 import { lsp, type SceneResult } from "../lsp/client";
 
 /**
- * The latest scene of the document. At most one request is in flight. Changes that arrive
- * meanwhile collapse into one follow-up request with the newest text and pins, so a slow
- * layout drops intermediate frames instead of queueing them.
+ * The latest scene of the active document. At most one request is in flight. Changes that
+ * arrive meanwhile collapse into one follow-up request with the newest text and pins, so a slow
+ * layout drops intermediate frames instead of queueing them. An answer drawn for a document
+ * that is no longer active is dropped.
  */
 class SceneStore {
   private result: SceneResult | null = null;
@@ -25,6 +26,7 @@ class SceneStore {
       this.result = null;
       this.pins = [];
       this.watchActive();
+      this.emit();
     });
   }
 
@@ -53,15 +55,25 @@ class SceneStore {
     void this.pump();
   }
 
+  private emit() {
+    for (const listener of this.listeners) listener();
+  }
+
   private async pump() {
     if (this.inFlight || !this.dirty) return;
     this.dirty = false;
     this.inFlight = true;
+    const { uri } = activeDocument();
     const started = performance.now();
     try {
-      this.result = await lsp.scene(activeDocument().uri, this.pins);
+      const result = await lsp.scene(uri, this.pins);
+      if (uri !== activeDocument().uri) return;
+      this.result = result;
       this.lastDurationMs = performance.now() - started;
-      for (const listener of this.listeners) listener();
+      this.emit();
+    } catch (error) {
+      // The last good scene stays up. The next change asks again.
+      console.error("Drawing the diagram failed.", error);
     } finally {
       this.inFlight = false;
       void this.pump();

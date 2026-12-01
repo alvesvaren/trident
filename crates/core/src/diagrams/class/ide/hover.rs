@@ -4,8 +4,8 @@ use crate::scene::{Head, Line};
 use crate::syntax::text::{Position, Range};
 
 use super::super::vocab::{self, Arrow, Doc, MODIFIERS};
-use super::tokens::{self, What};
 use super::Source;
+use super::tokens::{self, What};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hover {
@@ -60,11 +60,8 @@ fn arrow_docs(arrow: Arrow) -> String {
         Line::Solid => "solid",
         Line::Dashed => "dashed",
     };
-    let direction = if arrow.reversed {
-        format!("\n\nWritten right to left: `{}` reads as `{}`.", arrow.token(), def.token)
-    } else {
-        String::new()
-    };
+    let direction =
+        if arrow.reversed { format!("\n\nWritten right to left: `{}` reads as `{}`.", arrow.token(), def.token) } else { String::new() };
     format!(
         "**{}** `{}`\n\n{}{direction}\n\n- Line: {line}\n- Left end: {}\n- Right end: {}\n\n{}",
         def.name,

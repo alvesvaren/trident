@@ -1,3 +1,3 @@
-//! Diagram kinds. Class content is the default context; block kinds are dispatched by keyword.
+//! Diagram kinds. Class content is the whole file today. The first block kind, such as `sequence Name { … }`, adds keyword dispatch here and in `lib.rs`.
 
 pub mod class;

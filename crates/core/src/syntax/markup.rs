@@ -59,12 +59,7 @@ pub fn plain_text(spans: &[StyledSpan]) -> String {
 
 enum Piece {
     Text(String),
-    Delim {
-        raw: String,
-        style: TextStyle,
-        can_open: bool,
-        can_close: bool,
-    },
+    Delim { raw: String, style: TextStyle, can_open: bool, can_close: bool },
 }
 
 /// Style a delimiter run represents, or None if it isn't a supported delimiter.
@@ -139,9 +134,7 @@ pub fn parse_inline(input: &str) -> Vec<StyledSpan> {
             continue;
         };
         if *can_close {
-            let matching = openers.iter().rposition(|&o| {
-                matches!(&pieces[o], Piece::Delim { raw: open_raw, .. } if open_raw == raw)
-            });
+            let matching = openers.iter().rposition(|&o| matches!(&pieces[o], Piece::Delim { raw: open_raw, .. } if open_raw == raw));
             if let Some(pos) = matching {
                 pairs.push((openers[pos], idx, *style));
                 openers.truncate(pos);
@@ -164,10 +157,7 @@ pub fn parse_inline(input: &str) -> Vec<StyledSpan> {
                 raw
             }
         };
-        let style = pairs
-            .iter()
-            .filter(|&&(o, c, _)| o < idx && idx < c)
-            .fold(TextStyle::default(), |acc, &(_, _, s)| acc.union(s));
+        let style = pairs.iter().filter(|&&(o, c, _)| o < idx && idx < c).fold(TextStyle::default(), |acc, &(_, _, s)| acc.union(s));
         match spans.last_mut() {
             Some(last) if last.style == style => last.text.push_str(text),
             _ => spans.push(StyledSpan { text: text.clone(), style }),
@@ -197,11 +187,7 @@ pub fn parse_name(token: &str) -> Option<(String, NameMarkup)> {
     let close_start = open_len + span.text.len();
     Some((
         span.text.clone(),
-        NameMarkup {
-            open: token[..open_len].to_string(),
-            close: token[close_start..].to_string(),
-            style: span.style,
-        },
+        NameMarkup { open: token[..open_len].to_string(), close: token[close_start..].to_string(), style: span.style },
     ))
 }
 
@@ -232,12 +218,7 @@ mod tests {
     fn italic_and_underline() {
         assert_eq!(
             parse_inline("+ *area*(): __int__"),
-            vec![
-                span("+ ", false, false),
-                span("area", true, false),
-                span("(): ", false, false),
-                span("int", false, true),
-            ]
+            vec![span("+ ", false, false), span("area", true, false), span("(): ", false, false), span("int", false, true),]
         );
         assert_eq!(parse_inline("_whole line_"), vec![span("whole line", true, false)]);
         assert_eq!(parse_inline("___both___"), vec![span("both", true, true)]);

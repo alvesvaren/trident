@@ -8,10 +8,7 @@ use trident_core::scene::{EdgePath, Item, Role, Scene};
 
 /// The source with every `@pos` line removed, like "Remove All Locks" in the editor.
 pub fn without_pos(src: &str) -> String {
-    let mut out: Vec<&str> = src
-        .lines()
-        .filter(|l| !l.trim_start().starts_with("@pos"))
-        .collect();
+    let mut out: Vec<&str> = src.lines().filter(|l| !l.trim_start().starts_with("@pos")).collect();
     out.push("");
     out.join("\n")
 }
@@ -31,11 +28,7 @@ pub struct Metrics {
 }
 
 pub fn nodes(scene: &Scene) -> Vec<&Item> {
-    scene
-        .items
-        .iter()
-        .filter(|i| i.role == Role::Node)
-        .collect()
+    scene.items.iter().filter(|i| i.role == Role::Node).collect()
 }
 
 fn centre(r: &Rect) -> Pt {
@@ -44,26 +37,15 @@ fn centre(r: &Rect) -> Pt {
 
 /// Distance from a box's centre to its border along the unit direction `(ux, uy)`.
 fn exit(r: &Rect, ux: f64, uy: f64) -> f64 {
-    let tx = if ux.abs() > 1e-9 {
-        r.w / 2.0 / ux.abs()
-    } else {
-        f64::INFINITY
-    };
-    let ty = if uy.abs() > 1e-9 {
-        r.h / 2.0 / uy.abs()
-    } else {
-        f64::INFINITY
-    };
+    let tx = if ux.abs() > 1e-9 { r.w / 2.0 / ux.abs() } else { f64::INFINITY };
+    let ty = if uy.abs() > 1e-9 { r.h / 2.0 / uy.abs() } else { f64::INFINITY };
     tx.min(ty)
 }
 
 /// Each edge with its visible gap: the length of the line between the two boxes' centres that
 /// lies outside both boxes.
 pub fn edge_gaps(scene: &Scene) -> Vec<(&EdgePath, f64)> {
-    let by_key: HashMap<&str, &Item> = nodes(scene)
-        .into_iter()
-        .map(|n| (n.key.as_str(), n))
-        .collect();
+    let by_key: HashMap<&str, &Item> = nodes(scene).into_iter().map(|n| (n.key.as_str(), n)).collect();
     scene
         .edges
         .iter()
@@ -71,11 +53,7 @@ pub fn edge_gaps(scene: &Scene) -> Vec<(&EdgePath, f64)> {
             let (a, b) = (by_key.get(e.from.as_str())?, by_key.get(e.to.as_str())?);
             let (p, q) = (centre(&a.rect), centre(&b.rect));
             let len = (q.x - p.x).hypot(q.y - p.y);
-            let (ux, uy) = if len > 1e-9 {
-                ((q.x - p.x) / len, (q.y - p.y) / len)
-            } else {
-                (1.0, 0.0)
-            };
+            let (ux, uy) = if len > 1e-9 { ((q.x - p.x) / len, (q.y - p.y) / len) } else { (1.0, 0.0) };
             Some((e, len - exit(&a.rect, ux, uy) - exit(&b.rect, ux, uy)))
         })
         .collect()
@@ -91,23 +69,13 @@ fn cross(a: Pt, b: Pt, c: Pt, d: Pt) -> bool {
 
 /// Does the segment pass through the box shrunk by `inset` on every side?
 fn hits_box(p: Pt, q: Pt, r: &Rect, inset: f64) -> bool {
-    let (x0, y0, x1, y1) = (
-        r.x + inset,
-        r.y + inset,
-        r.x + r.w - inset,
-        r.y + r.h - inset,
-    );
+    let (x0, y0, x1, y1) = (r.x + inset, r.y + inset, r.x + r.w - inset, r.y + r.h - inset);
     if x0 >= x1 || y0 >= y1 {
         return false;
     }
     let (dx, dy) = (q.x - p.x, q.y - p.y);
     let (mut t0, mut t1) = (0.0f64, 1.0f64);
-    for (pp, qq) in [
-        (-dx, p.x - x0),
-        (dx, x1 - p.x),
-        (-dy, p.y - y0),
-        (dy, y1 - p.y),
-    ] {
+    for (pp, qq) in [(-dx, p.x - x0), (dx, x1 - p.x), (-dy, p.y - y0), (dy, y1 - p.y)] {
         if pp == 0.0 {
             if qq < 0.0 {
                 return false;
@@ -146,27 +114,15 @@ fn percentile(sorted: &[f64], p: f64) -> f64 {
 
 pub fn measure(scene: &Scene) -> Metrics {
     let nodes = nodes(scene);
-    let index: HashMap<&str, usize> = nodes
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (n.key.as_str(), i))
-        .collect();
-    let links: Vec<(usize, usize)> = scene
-        .edges
-        .iter()
-        .filter_map(|e| Some((*index.get(e.from.as_str())?, *index.get(e.to.as_str())?)))
-        .collect();
+    let index: HashMap<&str, usize> = nodes.iter().enumerate().map(|(i, n)| (n.key.as_str(), i)).collect();
+    let links: Vec<(usize, usize)> =
+        scene.edges.iter().filter_map(|e| Some((*index.get(e.from.as_str())?, *index.get(e.to.as_str())?))).collect();
     let centres: Vec<Pt> = nodes.iter().map(|n| centre(&n.rect)).collect();
 
     let mut crossings = 0;
     for (i, &(a, b)) in links.iter().enumerate() {
         for &(c, d) in &links[i + 1..] {
-            if a != c
-                && a != d
-                && b != c
-                && b != d
-                && cross(centres[a], centres[b], centres[c], centres[d])
-            {
+            if a != c && a != d && b != c && b != d && cross(centres[a], centres[b], centres[c], centres[d]) {
                 crossings += 1;
             }
         }
@@ -186,11 +142,7 @@ pub fn measure(scene: &Scene) -> Metrics {
     let mut gaps: Vec<f64> = edge_gaps(scene).into_iter().map(|(_, g)| g).collect();
     gaps.sort_by(f64::total_cmp);
     let area: f64 = nodes.iter().map(|n| n.rect.w * n.rect.h).sum();
-    let bounds = nodes
-        .iter()
-        .map(|n| n.rect)
-        .reduce(|a, b| a.union(&b))
-        .unwrap_or_default();
+    let bounds = nodes.iter().map(|n| n.rect).reduce(|a, b| a.union(&b)).unwrap_or_default();
     Metrics {
         nodes: nodes.len(),
         edges: links.len(),
@@ -200,10 +152,6 @@ pub fn measure(scene: &Scene) -> Metrics {
         min_gap: gaps.first().copied().unwrap_or(0.0),
         p10_gap: percentile(&gaps, 0.1),
         median_gap: percentile(&gaps, 0.5),
-        fill: if bounds.w * bounds.h > 0.0 {
-            area / (bounds.w * bounds.h)
-        } else {
-            0.0
-        },
+        fill: if bounds.w * bounds.h > 0.0 { area / (bounds.w * bounds.h) } else { 0.0 },
     }
 }

@@ -24,18 +24,8 @@ impl Builder {
             children_nodes: vec![],
             order: 0,
         };
-        let diagram = Diagram {
-            root: GroupId(0),
-            groups: vec![root],
-            nodes: vec![],
-            edges: vec![],
-            algorithm,
-        };
-        Self {
-            diagram,
-            sizes: vec![],
-            next_order: 0,
-        }
+        let diagram = Diagram { root: GroupId(0), groups: vec![root], nodes: vec![], edges: vec![], algorithm };
+        Self { diagram, sizes: vec![], next_order: 0 }
     }
 
     pub fn root(&self) -> GroupId {
@@ -85,13 +75,7 @@ impl Builder {
     pub fn edge(&mut self, from: NodeId, to: NodeId, token: &str) {
         let arrow = arrow_from_token(token).expect("known arrow token");
         let order = self.take_order();
-        self.diagram.edges.push(Edge {
-            from,
-            to,
-            arrow,
-            label: None,
-            order,
-        });
+        self.diagram.edges.push(Edge { from, to, arrow, label: None, order });
     }
 
     pub fn lock_node(&mut self, node: NodeId, x: f64, y: f64) {

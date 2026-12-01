@@ -47,12 +47,7 @@ fn baselines() -> Value {
 
 /// The path as `baselines.json` names it, such as `diagrams/er.trd`.
 fn baseline_key(path: &Path) -> String {
-    let dir = path
-        .parent()
-        .unwrap()
-        .file_name()
-        .unwrap()
-        .to_string_lossy();
+    let dir = path.parent().unwrap().file_name().unwrap().to_string_lossy();
     format!("{dir}/{}", path.file_name().unwrap().to_string_lossy())
 }
 
@@ -75,19 +70,10 @@ fn layouts_are_clear_of_overlaps_and_edges_are_visible() {
             continue;
         }
         for (edge, gap) in metrics::edge_gaps(&placed) {
-            let heads = [edge.start, edge.end]
-                .into_iter()
-                .filter(|&h| has_head(h))
-                .count() as f64
-                * SHORTEST_HEAD;
+            let heads = [edge.start, edge.end].into_iter().filter(|&h| has_head(h)).count() as f64 * SHORTEST_HEAD;
             let label = edge.label.as_ref().map_or(0.0, |l| l.rect.w);
             let clearance = STEM + heads + label;
-            assert!(
-                gap >= clearance - SLACK,
-                "{key}: edge {} to {} shows {gap:.1}px, needs {clearance:.1}px",
-                edge.from,
-                edge.to
-            );
+            assert!(gap >= clearance - SLACK, "{key}: edge {} to {} shows {gap:.1}px, needs {clearance:.1}px", edge.from, edge.to);
         }
     }
 }
@@ -100,25 +86,12 @@ fn layouts_fill_their_box_at_least_as_well_as_before() {
         let src = metrics::without_pos(&fs::read_to_string(&path).unwrap());
         // This file asked for a layout that no longer exists, and the grid layout is not
         // organic: its fill is not what this test is about.
-        if src
-            .lines()
-            .any(|l| matches!(l.trim(), "@layout: hierarchical" | "@layout: grid"))
-        {
+        if src.lines().any(|l| matches!(l.trim(), "@layout: hierarchical" | "@layout: grid")) {
             continue;
         }
-        let old = baselines["metrics"][&key]["fill"]
-            .as_f64()
-            .unwrap_or_else(|| panic!("no baseline for {key}"));
+        let old = baselines["metrics"][&key]["fill"].as_f64().unwrap_or_else(|| panic!("no baseline for {key}"));
         let measured = metrics::measure(&scene(&src, &SceneOpts::default()));
-        let wanted = if measured.nodes < SMALL_DIAGRAM {
-            old * SMALL_DIAGRAM_FILL
-        } else {
-            old
-        };
-        assert!(
-            measured.fill >= wanted,
-            "{key}: fill {:.2} is below {wanted:.2}",
-            measured.fill
-        );
+        let wanted = if measured.nodes < SMALL_DIAGRAM { old * SMALL_DIAGRAM_FILL } else { old };
+        assert!(measured.fill >= wanted, "{key}: fill {:.2} is below {wanted:.2}", measured.fill);
     }
 }

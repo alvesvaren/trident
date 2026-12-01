@@ -87,16 +87,7 @@ impl<'a> Builder<'a> {
             }
         };
         let order = self.next_order();
-        self.groups.push(Group {
-            gid,
-            name,
-            key,
-            parent,
-            pos,
-            children_groups: Vec::new(),
-            children_nodes: Vec::new(),
-            order,
-        });
+        self.groups.push(Group { gid, name, key, parent, pos, children_groups: Vec::new(), children_nodes: Vec::new(), order });
         if let Some(p) = parent {
             self.groups[p.0].children_groups.push(gid);
         }
@@ -107,10 +98,7 @@ impl<'a> Builder<'a> {
     fn declare(&mut self, name: &str, span: Span, kind: SymbolKind) -> bool {
         if let Some(&i) = self.by_name.get(name) {
             let existing = &self.symbols[i];
-            let where_ = existing
-                .definition
-                .map(|d| format!(" on line {}", self.index.line_number(d.start)))
-                .unwrap_or_default();
+            let where_ = existing.definition.map(|d| format!(" on line {}", self.index.line_number(d.start))).unwrap_or_default();
             self.diagnostics.push(Diagnostic::error(span, "duplicate-name", format!("`{name}` is already declared{where_}.")));
             return false;
         }
@@ -161,7 +149,11 @@ impl<'a> Builder<'a> {
     }
 
     fn unknown_directive(&mut self, d: &Directive, hint: &str) {
-        self.diagnostics.push(Diagnostic::warning(d.name.span, "unknown-directive", format!("Unknown directive `@{}`. {hint}", d.name.text)));
+        self.diagnostics.push(Diagnostic::warning(
+            d.name.span,
+            "unknown-directive",
+            format!("Unknown directive `@{}`. {hint}", d.name.text),
+        ));
     }
 
     fn group(&mut self, g: &'a GroupDecl, parent: GroupId) {

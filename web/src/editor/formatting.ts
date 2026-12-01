@@ -1,6 +1,6 @@
 import type { TextEdit } from "vscode-languageserver-protocol";
 import { lsp } from "../lsp/client";
-import { activeDocument, applyWorkspaceEdit, toMonacoRange } from "./document";
+import { activeDocument, applyIfUnchanged, toMonacoRange } from "./document";
 import { LANGUAGE_ID, monaco } from "./monaco";
 
 const OPTIONS = { tabSize: 4, insertSpaces: true };
@@ -30,9 +30,10 @@ monaco.languages.registerOnTypeFormattingEditProvider(LANGUAGE_ID, {
   },
 });
 
-/** Formats the whole active document as one undo step. */
+/** Formats the whole active document as one undo step, unless the text changed meanwhile. */
 export async function formatActiveDocument() {
-  const { uri } = activeDocument();
-  const edits = await lsp.request<TextEdit[]>("textDocument/formatting", { textDocument: { uri }, options: OPTIONS });
-  applyWorkspaceEdit({ changes: { [uri]: edits } });
+  const doc = activeDocument();
+  const version = doc.model.getVersionId();
+  const edits = await lsp.request<TextEdit[]>("textDocument/formatting", { textDocument: { uri: doc.uri }, options: OPTIONS });
+  applyIfUnchanged(doc, version, { changes: { [doc.uri]: edits } });
 }

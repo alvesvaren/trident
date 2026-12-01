@@ -94,8 +94,7 @@ fn node_facts(item: &Item) -> Value {
     o.insert("title".into(), spans(&title.runs));
 
     // Body lines and separators in drawing order; the first rule sits under the title.
-    let mut body: Vec<(f64, Value)> =
-        item.lines.iter().filter(|l| l.role == TextRole::Body).map(|l| (l.y, spans(&l.runs))).collect();
+    let mut body: Vec<(f64, Value)> = item.lines.iter().filter(|l| l.role == TextRole::Body).map(|l| (l.y, spans(&l.runs))).collect();
     body.extend(item.rules.iter().skip(1).map(|&y| (y, json!("---"))));
     body.sort_by(|a, b| a.0.total_cmp(&b.0));
     if !body.is_empty() {

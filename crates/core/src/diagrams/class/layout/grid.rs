@@ -19,9 +19,7 @@ fn place_children(ctx: &Ctx, gid: GroupId, local: &mut Local) {
             None => auto.push(item),
         }
     }
-    let (nodes, groups): (Vec<Item>, Vec<Item>) = auto
-        .into_iter()
-        .partition(|item| matches!(item, Item::Node(_)));
+    let (nodes, groups): (Vec<Item>, Vec<Item>) = auto.into_iter().partition(|item| matches!(item, Item::Node(_)));
 
     let mut flow = RowFlow::new();
     for item in nodes {
@@ -44,11 +42,7 @@ struct RowFlow {
 
 impl RowFlow {
     fn new() -> Self {
-        Self {
-            x: GROUP_PADDING,
-            y: GROUP_PADDING,
-            row_height: 0,
-        }
+        Self { x: GROUP_PADDING, y: GROUP_PADDING, row_height: 0 }
     }
 
     /// The position that puts `footprint`'s box at the next free spot.
@@ -56,10 +50,7 @@ impl RowFlow {
         if !self.row_is_empty() && self.x + footprint.w > MAX_ROW_WIDTH {
             self.next_row();
         }
-        let pos = IPt {
-            x: self.x - footprint.x,
-            y: self.y - footprint.y,
-        };
+        let pos = IPt { x: self.x - footprint.x, y: self.y - footprint.y };
         self.x += footprint.w + GAP;
         self.row_height = self.row_height.max(footprint.h);
         pos

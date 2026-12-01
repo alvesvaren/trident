@@ -235,7 +235,10 @@ mod tests {
     #[test]
     fn moves_named_and_anonymous_groups() {
         let src = "group {\n    class A\n}\ngroup Fixed {\n    @pos: (600, 40)\n    class B\n}\n";
-        assert_eq!(set(src, "group#1", 5.0, 6.0, None, None), "group {\n    @pos: (5, 6)\n    class A\n}\ngroup Fixed {\n    @pos: (600, 40)\n    class B\n}\n");
+        assert_eq!(
+            set(src, "group#1", 5.0, 6.0, None, None),
+            "group {\n    @pos: (5, 6)\n    class A\n}\ngroup Fixed {\n    @pos: (600, 40)\n    class B\n}\n"
+        );
         assert!(set(src, "Fixed", 900.0, 500.0, None, None).contains("@pos: (900, 500)"));
     }
 
@@ -298,7 +301,8 @@ mod tests {
 
     #[test]
     fn unpin_all_clears_nodes_and_groups() {
-        let src = "group G {\n    @pos: (1, 2)\n    class A {\n        @pos: (3, 4)\n    }\n}\nclass B {\n    @pos: (5, 6)\n    + y: int\n}\n";
+        let src =
+            "group G {\n    @pos: (1, 2)\n    class A {\n        @pos: (3, 4)\n    }\n}\nclass B {\n    @pos: (5, 6)\n    + y: int\n}\n";
         assert_eq!(unpinned_all(src), "group G {\n    class A\n}\nclass B {\n    + y: int\n}\n");
     }
 

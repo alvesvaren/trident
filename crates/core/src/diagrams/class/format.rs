@@ -22,9 +22,7 @@ pub fn format_text(src: &str) -> String {
 pub fn block_start_line(src: &str, line: usize) -> Option<usize> {
     fn walk(items: &[Item], line: usize, line_of: &dyn Fn(usize) -> usize) -> Option<usize> {
         items.iter().find_map(|item| match item {
-            Item::Node(NodeDecl { line: decl, block: Some(NodeBlock { close: Some(c), .. }), .. })
-                if line_of(c.start) == line =>
-            {
+            Item::Node(NodeDecl { line: decl, block: Some(NodeBlock { close: Some(c), .. }), .. }) if line_of(c.start) == line => {
                 Some(line_of(decl.start))
             }
             Item::Group(g) => match g.close {
@@ -141,8 +139,7 @@ impl<'a> Formatter<'a> {
 
     fn relation(&mut self, r: &Relation, depth: usize) {
         let label = r.label.as_ref().map(|l| format!(" : {}", l.text)).unwrap_or_default();
-        let text =
-            format!("{}{} {} {}{}{}", indent(depth), r.from.text, r.arrow.token(), r.to.text, label, self.trailing(r.line.start));
+        let text = format!("{}{} {} {}{}{}", indent(depth), r.from.text, r.arrow.token(), r.to.text, label, self.trailing(r.line.start));
         self.out.push(text);
     }
 
@@ -158,9 +155,7 @@ impl<'a> Formatter<'a> {
         let head_start = n.line.start + n.indent.len();
         let written: Vec<&str> = lines::tokens(&self.src[head_start..head_end], 0).iter().map(|t| t.text).collect();
         // An empty block says nothing, so `class A {}` prints as `class A`.
-        let block = n.block.as_ref().filter(|b| {
-            !self.is_empty_block(b.close, b.lines.iter().all(|l| matches!(l, BodyLine::Blank(_))))
-        });
+        let block = n.block.as_ref().filter(|b| !self.is_empty_block(b.close, b.lines.iter().all(|l| matches!(l, BodyLine::Blank(_)))));
         let inline = block.is_some_and(|b| is_inline(b.open, b.close));
         let text = if written.join(" ") == head {
             let opener = match block {

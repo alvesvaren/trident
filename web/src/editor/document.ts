@@ -118,15 +118,27 @@ lsp.onDiagnostics(({ uri, diagnostics }) => {
   if (model) monaco.editor.setModelMarkers(model, "trident", diagnostics.map(toMarker));
 });
 
-/** Applies a server edit to the documents it names, each as one undo step. */
-export function applyWorkspaceEdit(edit: WorkspaceEdit) {
-  for (const [uri, edits] of Object.entries(edit.changes ?? {})) {
-    const model = monaco.editor.getModel(monaco.Uri.parse(uri));
-    if (!model || edits.length === 0) continue;
-    model.pushStackElement();
-    model.pushEditOperations([], edits.map(e => ({ range: toMonacoRange(e.range), text: e.newText })), () => null);
-    model.pushStackElement();
+// A crashed server comes back empty, so every open document is sent to it again.
+lsp.onRestart(() => {
+  for (const model of monaco.editor.getModels().filter(m => m.getLanguageId() === LANGUAGE_ID)) {
+    lsp.didOpen(model.uri.toString(), model.getValue(), model.getVersionId());
   }
+});
+
+/**
+ * Applies a server edit to `doc` as one undo step, if the text is still at `version`, the
+ * version the server computed it from. Ranges from an older text would land in the wrong place,
+ * so a stale edit is dropped and this returns false.
+ */
+export function applyIfUnchanged(doc: OpenDocument, version: number, edit: WorkspaceEdit): boolean {
+  const { model } = doc;
+  if (model.isDisposed() || model.getVersionId() !== version) return false;
+  const edits = edit.changes?.[doc.uri] ?? [];
+  if (edits.length === 0) return true;
+  model.pushStackElement();
+  model.pushEditOperations([], edits.map(e => ({ range: toMonacoRange(e.range), text: e.newText })), () => null);
+  model.pushStackElement();
+  return true;
 }
 
 let activeEditor: monaco.editor.IStandaloneCodeEditor | undefined;

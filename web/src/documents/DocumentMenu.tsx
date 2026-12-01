@@ -82,7 +82,6 @@ function DeleteConfirmation({ name, onConfirm, onCancel }: { name: string; onCon
   );
 }
 
-const ITEM = "w-full justify-start border-transparent bg-transparent";
 
 /** The corner control of the editor: the current name, and a menu to switch, create, open, download and delete. */
 export function DocumentMenu() {
@@ -137,7 +136,7 @@ export function DocumentMenu() {
             {list.map(meta => (
               <li key={meta.id}>
                 <Button
-                  className={ITEM}
+                  variant="item"
                   aria-current={meta.id === activeId}
                   onClick={() => {
                     documents.switchTo(meta.id);
@@ -163,7 +162,7 @@ export function DocumentMenu() {
             ) : (
               <>
                 <Button
-                  className={ITEM}
+                  variant="item"
                   onClick={() => {
                     documents.create();
                     closeMenu();
@@ -171,13 +170,13 @@ export function DocumentMenu() {
                 >
                   <Plus size={14} /> New
                 </Button>
-                <Button className={ITEM} onClick={() => fileInput.current?.click()}>
+                <Button variant="item" onClick={() => fileInput.current?.click()}>
                   <FolderOpen size={14} /> Open file…
                 </Button>
-                <Button className={ITEM} onClick={() => download(current.name)}>
+                <Button variant="item" onClick={() => download(current.name)}>
                   <Download size={14} /> Download
                 </Button>
-                <Button className={ITEM} onClick={() => setConfirmingDelete(true)}>
+                <Button variant="item" onClick={() => setConfirmingDelete(true)}>
                   <Trash2 size={14} /> Delete
                 </Button>
               </>

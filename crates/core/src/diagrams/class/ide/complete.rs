@@ -249,7 +249,8 @@ fn arrows() -> Vec<Completion> {
     ARROW_TOKENS
         .iter()
         .map(|(token, arrow)| {
-            let reads_as = if arrow.reversed { format!("Written right to left: reads as `{}`.\n\n", arrow.def.token) } else { String::new() };
+            let reads_as =
+                if arrow.reversed { format!("Written right to left: reads as `{}`.\n\n", arrow.def.token) } else { String::new() };
             Completion {
                 label: token.to_string(),
                 kind: CompletionKind::Operator,

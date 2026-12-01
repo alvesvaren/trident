@@ -82,7 +82,8 @@ fn class(node: &Node) -> Measured {
     let mut top = PADDING;
     let mut widest: f64 = 0.0;
 
-    let stereotypes: Vec<String> = node.modifiers.iter().map(String::as_str).chain(node.kind.stereotype()).map(|s| format!("«{s}»")).collect();
+    let stereotypes: Vec<String> =
+        node.modifiers.iter().map(String::as_str).chain(node.kind.stereotype()).map(|s| format!("«{s}»")).collect();
     if !stereotypes.is_empty() {
         let text = stereotypes.join(" ");
         widest = widest.max(text_width(&text, STEREOTYPE_SIZE));
@@ -100,7 +101,15 @@ fn class(node: &Node) -> Measured {
 
     let title = title_runs(node);
     widest = widest.max(runs_width(&title, TITLE_SIZE));
-    lines.push(TextLine { role: TextRole::Title, x: PADDING, y: top + 12.0, size: TITLE_SIZE, bold: true, anchor: Anchor::Start, runs: title });
+    lines.push(TextLine {
+        role: TextRole::Title,
+        x: PADDING,
+        y: top + 12.0,
+        size: TITLE_SIZE,
+        bold: true,
+        anchor: Anchor::Start,
+        runs: title,
+    });
     top += LINE_HEIGHT;
     rules.push(top + LINE_HEIGHT / 2.0);
     top += LINE_HEIGHT;

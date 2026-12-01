@@ -7,7 +7,7 @@ function FormatControl() {
   const autoFormat = useAutoFormat();
   return (
     <div className="inline-flex h-8 items-stretch overflow-hidden rounded border border-control-border font-mono text-xs">
-      <Button onClick={() => void formatActiveDocument()} title="Format the document" className="h-full rounded-none border-0">
+      <Button onClick={() => void formatActiveDocument()} title="Format the document" variant="segment">
         Format
       </Button>
       <label

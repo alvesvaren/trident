@@ -22,28 +22,58 @@ function isIncoming(message: unknown): message is Incoming {
   return typeof message === "object" && message !== null && ("id" in message || "method" in message);
 }
 
-/** JSON-RPC over `postMessage` to the language server in a Web Worker. */
+/**
+ * JSON-RPC over `postMessage` to the language server in a Web Worker. If the server crashes,
+ * every pending request fails, a fresh worker starts, and restart listeners re-open documents.
+ */
 class LspClient {
-  private readonly worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  private worker!: Worker;
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly diagnosticsListeners = new Set<(params: PublishDiagnosticsParams) => void>();
+  private readonly restartListeners = new Set<() => void>();
 
   /** What the server can do, known once it has answered `initialize`. */
   readonly capabilities: Promise<ServerCapabilities>;
 
   constructor() {
+    this.capabilities = this.start();
+  }
+
+  private start(): Promise<ServerCapabilities> {
+    this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     this.worker.onmessage = event => this.receive(event.data);
-    this.capabilities = this.request<InitializeResult>("initialize", {
+    this.worker.onerror = () => this.restart("the language server stopped");
+    const capabilities = this.request<InitializeResult>("initialize", {
       processId: null,
       rootUri: null,
       capabilities: {},
     }).then(result => result.capabilities);
     this.notify("initialized", {});
+    return capabilities;
+  }
+
+  private restart(reason: string) {
+    this.worker.terminate();
+    for (const pending of this.pending.values()) pending.reject(new Error(reason));
+    this.pending.clear();
+    void this.start();
+    for (const listener of this.restartListeners) listener();
+  }
+
+  /** Calls `listener` after a crashed server was replaced, so open documents can be sent again. */
+  onRestart(listener: () => void): () => void {
+    this.restartListeners.add(listener);
+    return () => this.restartListeners.delete(listener);
   }
 
   private receive(message: unknown) {
     if (!isIncoming(message)) return;
+    if ("method" in message && message.method === "trident/crashed") {
+      console.error("The language server crashed and was restarted.", message.params);
+      this.restart("the language server crashed");
+      return;
+    }
     if ("id" in message) {
       const pending = this.pending.get(message.id);
       this.pending.delete(message.id);

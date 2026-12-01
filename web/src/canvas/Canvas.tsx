@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 
 import { TransformComponent, TransformWrapper, useControls, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import { Download, Image, LockOpen, Maximize, Minus, Moon, Plus, Sun } from "lucide-react";
 import type { Rect, Scene } from "../../wasm/trident";
-import { runEditorCommand } from "../editor/document";
+import { runEditorCommand, useActiveDocument } from "../editor/document";
 import { Button } from "../ui/Button";
 import { commitCanvasEdit } from "./canvasEdit";
 import { exportPng, exportSvg, PNG_SCALES } from "./export";
@@ -53,23 +53,26 @@ function useKeepPanForBackground() {
 }
 
 /**
- * Fits the first scene into view once the canvas has a size. A canvas that starts hidden or
- * still opening has none yet, so fitting waits for its first real size.
+ * Fits each document's first scene into view once the canvas has a size. A canvas that starts
+ * hidden or still opening has none yet, so fitting waits for its first real size.
  */
-function useFitOnFirstScene(scene: Scene | undefined, fit: () => boolean, container: RefObject<HTMLDivElement | null>) {
-  const fitted = useRef(false);
+function useFitFirstScene(documentUri: string, scene: Scene | undefined, fit: () => boolean, container: RefObject<HTMLDivElement | null>) {
+  const fittedFor = useRef<string | null>(null);
   useEffect(() => {
     const element = container.current;
-    if (!scene || fitted.current || !element) return;
-    fitted.current = fit();
-    if (fitted.current) return;
+    if (!scene || fittedFor.current === documentUri || !element) return;
+    if (fit()) {
+      fittedFor.current = documentUri;
+      return;
+    }
     const observer = new ResizeObserver(() => {
-      fitted.current = fit();
-      if (fitted.current) observer.disconnect();
+      if (!fit()) return;
+      fittedFor.current = documentUri;
+      observer.disconnect();
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [scene, fit, container]);
+  }, [documentUri, scene, fit, container]);
 }
 
 function PngExport({ scene }: { scene: Scene | undefined }) {
@@ -147,7 +150,8 @@ export function Canvas({ theme, onToggleTheme }: { theme: "light" | "dark"; onTo
     return true;
   };
 
-  useFitOnFirstScene(scene, fit, container);
+  const { uri } = useActiveDocument();
+  useFitFirstScene(uri, scene, fit, container);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (!(e.ctrlKey || e.metaKey)) return;

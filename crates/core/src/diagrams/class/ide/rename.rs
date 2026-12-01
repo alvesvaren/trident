@@ -5,8 +5,8 @@ use crate::syntax::text::{Position, Range, TextEdit};
 
 use super::super::build::Symbol;
 use super::super::vocab::NodeKind;
-use super::tokens::{self, What};
 use super::Source;
+use super::tokens::{self, What};
 
 /// Why a rename was refused. The message is meant for the person typing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,7 +69,9 @@ pub fn rename_symbol(src: &str, old: &str, new: &str) -> Result<Vec<TextEdit>, R
         return Ok(Vec::new());
     }
     if !is_identifier(new) {
-        return Err(RenameError(format!("`{new}` is not a valid name. Use letters, digits and underscores, and do not start with a digit.")));
+        return Err(RenameError(format!(
+            "`{new}` is not a valid name. Use letters, digits and underscores, and do not start with a digit."
+        )));
     }
     if NodeKind::from_keyword(new).is_some() || ["group", "classDiagram"].contains(&new) {
         return Err(RenameError(format!("`{new}` is a keyword, so it cannot be a name.")));

@@ -17,9 +17,7 @@ use trident_core::scene::{Outline, Role, Scene};
 use trident_core::{Pin, SceneOpts, scene};
 
 fn escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
 fn fixture_files() -> Vec<PathBuf> {
@@ -65,44 +63,14 @@ fn svg(scene: &Scene) -> String {
         let (r, c) = (n.rect, n.rect.center());
         let style = "fill='white' stroke='black' stroke-width='1.5'";
         s += &match n.outline {
-            Outline::Ellipse => format!(
-                "<ellipse cx='{}' cy='{}' rx='{}' ry='{}' {style}/>",
-                c.x,
-                c.y,
-                r.w / 2.0,
-                r.h / 2.0
-            ),
-            Outline::Diamond => format!(
-                "<polygon points='{},{} {},{} {},{} {},{}' {style}/>",
-                c.x,
-                r.y,
-                r.x + r.w,
-                c.y,
-                c.x,
-                r.y + r.h,
-                r.x,
-                c.y
-            ),
-            Outline::Triangle => format!(
-                "<polygon points='{},{} {},{} {},{}' {style}/>",
-                c.x,
-                r.y,
-                r.x + r.w,
-                r.y + r.h,
-                r.x,
-                r.y + r.h
-            ),
-            Outline::Rect { .. } => format!(
-                "<rect x='{}' y='{}' width='{}' height='{}' {style}/>",
-                r.x, r.y, r.w, r.h
-            ),
+            Outline::Ellipse => format!("<ellipse cx='{}' cy='{}' rx='{}' ry='{}' {style}/>", c.x, c.y, r.w / 2.0, r.h / 2.0),
+            Outline::Diamond => {
+                format!("<polygon points='{},{} {},{} {},{} {},{}' {style}/>", c.x, r.y, r.x + r.w, c.y, c.x, r.y + r.h, r.x, c.y)
+            }
+            Outline::Triangle => format!("<polygon points='{},{} {},{} {},{}' {style}/>", c.x, r.y, r.x + r.w, r.y + r.h, r.x, r.y + r.h),
+            Outline::Rect { .. } => format!("<rect x='{}' y='{}' width='{}' height='{}' {style}/>", r.x, r.y, r.w, r.h),
         };
-        s += &format!(
-            "<text x='{}' y='{}' text-anchor='middle'>{}</text>\n",
-            c.x,
-            c.y + 4.0,
-            escape(&n.key)
-        );
+        s += &format!("<text x='{}' y='{}' text-anchor='middle'>{}</text>\n", c.x, c.y + 4.0, escape(&n.key));
     }
     s + "</svg>\n"
 }
@@ -117,24 +85,13 @@ fn main() {
     while let Some(a) = args.next() {
         match a.as_str() {
             "--unlock" => unlock = true,
-            "--runs" => {
-                runs = args
-                    .next()
-                    .and_then(|n| n.parse().ok())
-                    .expect("--runs needs a number")
-            }
+            "--runs" => runs = args.next().and_then(|n| n.parse().ok()).expect("--runs needs a number"),
             "--svg" => svg_dir = args.next(),
             "--pin" => {
                 let arg = args.next().expect("--pin needs KEY=X,Y");
                 let (key, at) = arg.split_once('=').expect("--pin needs KEY=X,Y");
                 let (x, y) = at.split_once(',').expect("--pin needs KEY=X,Y");
-                pins.push(Pin {
-                    key: key.into(),
-                    x: x.parse().expect("x"),
-                    y: y.parse().expect("y"),
-                    w: None,
-                    h: None,
-                });
+                pins.push(Pin { key: key.into(), x: x.parse().expect("x"), y: y.parse().expect("y"), w: None, h: None });
             }
             _ => files.push(a.into()),
         }
@@ -146,17 +103,7 @@ fn main() {
 
     println!(
         "{:<26} {:>5} {:>5} {:>5} {:>5} {:>5} {:>7} {:>7} {:>7} {:>6} {:>8}",
-        "file",
-        "nodes",
-        "edges",
-        "cross",
-        "ovlap",
-        "thru",
-        "minGap",
-        "p10Gap",
-        "medGap",
-        "fill",
-        "ms"
+        "file", "nodes", "edges", "cross", "ovlap", "thru", "minGap", "p10Gap", "medGap", "fill", "ms"
     );
     for file in files {
         let mut src = std::fs::read_to_string(&file).expect("read file");
@@ -175,17 +122,7 @@ fn main() {
         let name = file.file_stem().unwrap().to_string_lossy().to_string();
         println!(
             "{:<26} {:>5} {:>5} {:>5} {:>5} {:>5} {:>7.1} {:>7.1} {:>7.1} {:>6.2} {:>8.1}",
-            name,
-            m.nodes,
-            m.edges,
-            m.crossings,
-            m.overlaps,
-            m.through,
-            m.min_gap,
-            m.p10_gap,
-            m.median_gap,
-            m.fill,
-            ms
+            name, m.nodes, m.edges, m.crossings, m.overlaps, m.through, m.min_gap, m.p10_gap, m.median_gap, m.fill, ms
         );
         if let Some(dir) = &svg_dir {
             std::fs::write(format!("{dir}/{name}.svg"), svg(&result)).unwrap();

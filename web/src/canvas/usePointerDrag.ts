@@ -32,6 +32,12 @@ interface Session {
   scale: number;
   /** Everything else pinned in place, used when live layout is too slow. */
   frozen: Pin[];
+  /**
+   * Whether neighbours still follow the drag. Once one live layout is too slow, the rest of the
+   * drag stays frozen: frozen layouts are fast, and going back to live would make the
+   * neighbours jump on every other frame.
+   */
+  live: boolean;
   moved: boolean;
 }
 
@@ -72,6 +78,7 @@ export function usePointerDrag(scene: Scene | undefined, getScale: () => number)
       current: { key: item.key, local: item.local },
       scale: getScale(),
       frozen: freeze(scene, item.key),
+      live: true,
       moved: false,
     };
     setPressing(true);
@@ -105,8 +112,8 @@ export function usePointerDrag(scene: Scene | undefined, getScale: () => number)
     }
     setDrag(s.current);
 
-    const live = sceneStore.lastDurationMs <= LIVE_LAYOUT_CUTOFF_MS;
-    sceneStore.setPins(live ? [pin] : [...s.frozen, pin]);
+    s.live &&= sceneStore.lastDurationMs <= LIVE_LAYOUT_CUTOFF_MS;
+    sceneStore.setPins(s.live ? [pin] : [...s.frozen, pin]);
   };
 
   const onPointerUp = async () => {

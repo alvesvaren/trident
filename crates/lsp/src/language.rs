@@ -5,10 +5,10 @@ use std::collections::HashMap;
 
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams, CompletionItem, CompletionItemKind, CompletionParams,
-    CompletionResponse, CompletionTextEdit, Documentation, DocumentSymbolParams, DocumentSymbolResponse, FoldingRangeKind,
+    CompletionResponse, CompletionTextEdit, DocumentSymbolParams, DocumentSymbolResponse, Documentation, FoldingRangeKind,
     FoldingRangeParams, GotoDefinitionParams, GotoDefinitionResponse, HoverContents, HoverParams, InsertTextFormat, Location,
-    MarkupContent, MarkupKind, PrepareRenameResponse, ReferenceParams, RenameParams, SemanticTokensParams, SemanticTokensLegend,
-    SemanticTokenType, TextDocumentPositionParams, TextEdit, Uri, WorkspaceEdit,
+    MarkupContent, MarkupKind, PrepareRenameResponse, ReferenceParams, RenameParams, SemanticTokenType, SemanticTokensLegend,
+    SemanticTokensParams, TextDocumentPositionParams, TextEdit, Uri, WorkspaceEdit,
 };
 use serde_json::{Value, json};
 use trident_core::{CompletionKind, FoldKind, SymbolKind};
@@ -70,10 +70,10 @@ fn hover(params: Value, text_of: TextOf) -> Reply {
     let p: HoverParams = parse(params)?;
     let at = p.text_document_position_params;
     let text = text_of(&at.text_document.uri)?;
-    to_value(trident_core::hover(text, core_position(at.position)).map(|h| lsp_types::Hover {
-        contents: HoverContents::Markup(markdown(h.contents)),
-        range: Some(lsp_range(h.range)),
-    }))
+    to_value(
+        trident_core::hover(text, core_position(at.position))
+            .map(|h| lsp_types::Hover { contents: HoverContents::Markup(markdown(h.contents)), range: Some(lsp_range(h.range)) }),
+    )
 }
 
 fn completion_kind(kind: CompletionKind) -> CompletionItemKind {
@@ -128,9 +128,10 @@ fn references(params: Value, text_of: TextOf) -> Reply {
 fn prepare_rename(params: Value, text_of: TextOf) -> Reply {
     let p: TextDocumentPositionParams = parse(params)?;
     let text = text_of(&p.text_document.uri)?;
-    to_value(trident_core::prepare_rename(text, core_position(p.position)).map(|(range, placeholder)| {
-        PrepareRenameResponse::RangeWithPlaceholder { range: lsp_range(range), placeholder }
-    }))
+    to_value(
+        trident_core::prepare_rename(text, core_position(p.position))
+            .map(|(range, placeholder)| PrepareRenameResponse::RangeWithPlaceholder { range: lsp_range(range), placeholder }),
+    )
 }
 
 fn rename(params: Value, text_of: TextOf) -> Reply {
@@ -157,9 +158,9 @@ fn symbol_kind(kind: SymbolKind) -> lsp_types::SymbolKind {
         SymbolKind::Node(NodeKind::Enum) => lsp_types::SymbolKind::ENUM,
         SymbolKind::Node(NodeKind::Struct | NodeKind::Record) => lsp_types::SymbolKind::STRUCT,
         SymbolKind::Node(NodeKind::Object) => lsp_types::SymbolKind::OBJECT,
-        SymbolKind::Node(
-            NodeKind::Node | NodeKind::Rectangle | NodeKind::Circle | NodeKind::Diamond | NodeKind::Triangle,
-        ) => lsp_types::SymbolKind::VARIABLE,
+        SymbolKind::Node(NodeKind::Node | NodeKind::Rectangle | NodeKind::Circle | NodeKind::Diamond | NodeKind::Triangle) => {
+            lsp_types::SymbolKind::VARIABLE
+        }
     }
 }
 
@@ -212,10 +213,7 @@ fn semantic_tokens(params: Value, text_of: TextOf) -> Reply {
 fn code_actions(params: Value, text_of: TextOf) -> Reply {
     let p: CodeActionParams = parse(params)?;
     let text = text_of(&p.text_document.uri)?;
-    let range = trident_core::Range {
-        start: core_position(p.range.start),
-        end: core_position(p.range.end),
-    };
+    let range = trident_core::Range { start: core_position(p.range.start), end: core_position(p.range.end) };
     let actions: Vec<CodeActionOrCommand> = trident_core::code_actions(text, range)
         .into_iter()
         .map(|a| {

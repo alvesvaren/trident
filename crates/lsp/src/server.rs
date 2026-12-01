@@ -8,8 +8,8 @@ use lsp_types::{
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams, DocumentFormattingParams,
     DocumentOnTypeFormattingOptions, DocumentOnTypeFormattingParams, FoldingRangeProviderCapability, HoverProviderCapability,
     InitializeResult, NumberOrString, OneOf, Position, PositionEncodingKind, PublishDiagnosticsParams, Range, RenameOptions,
-    SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensServerCapabilities, ServerCapabilities,
-    ServerInfo, TextDocumentIdentifier, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri, WorkspaceEdit,
+    SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensServerCapabilities, ServerCapabilities, ServerInfo,
+    TextDocumentIdentifier, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri, WorkspaceEdit,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -102,12 +102,8 @@ impl Server {
             methods::CANVAS_EDIT => {
                 let p: CanvasEditParams = parse(params)?;
                 let doc = self.document(&p.text_document.uri)?;
-                let edits = if p.format {
-                    trident_core::edit_formatted(&doc.text, &p.op)
-                } else {
-                    trident_core::edit(&doc.text, &p.op)
-                }
-                .map_err(|e| (REQUEST_FAILED, e.to_string()))?;
+                let edits = if p.format { trident_core::edit_formatted(&doc.text, &p.op) } else { trident_core::edit(&doc.text, &p.op) }
+                    .map_err(|e| (REQUEST_FAILED, e.to_string()))?;
                 // `WorkspaceEdit` keys changes by `Uri`, which clippy flags because it caches internally.
                 #[allow(clippy::mutable_key_type)]
                 let changes = HashMap::from([(p.text_document.uri, edits.into_iter().map(text_edit).collect())]);

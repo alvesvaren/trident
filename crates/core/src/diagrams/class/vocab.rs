@@ -104,7 +104,9 @@ impl NodeKind {
 
     pub fn doc(self) -> Doc {
         let (summary, example) = match self {
-            NodeKind::Class => ("A UML class: a title and an optional body of members.", "class Order {\n    + id: string\n    + total(): number\n}"),
+            NodeKind::Class => {
+                ("A UML class: a title and an optional body of members.", "class Order {\n    + id: string\n    + total(): number\n}")
+            }
             NodeKind::Interface => ("A UML interface, shown with «interface».", "interface Drawable {\n    + draw(): void\n}"),
             NodeKind::Enum => ("An enumeration, shown with «enum». List one value per line.", "enum Color {\n    Red\n    Green\n}"),
             NodeKind::Struct => ("A value type, shown with «struct».", "struct Point {\n    + x: number\n}"),
@@ -257,8 +259,7 @@ impl Arrow {
 
     /// Heads at the `from` end and the `to` end.
     pub fn heads(&self) -> (Head, Head) {
-        let (at_source, at_target) =
-            if self.def.head_at_source { (self.def.head, Head::None) } else { (Head::None, self.def.head) };
+        let (at_source, at_target) = if self.def.head_at_source { (self.def.head, Head::None) } else { (Head::None, self.def.head) };
         if self.reversed { (at_target, at_source) } else { (at_source, at_target) }
     }
 
@@ -337,10 +338,8 @@ pub const GROUP_DOC: Doc = Doc {
     example: "group Model {\n    class Order\n    class Customer\n}",
 };
 
-pub const HEADER_DOC: Doc = Doc {
-    summary: "Optional first line that marks the text as a class diagram. It is accepted and ignored.",
-    example: "classDiagram",
-};
+pub const HEADER_DOC: Doc =
+    Doc { summary: "Optional first line that marks the text as a class diagram. It is accepted and ignored.", example: "classDiagram" };
 
 /// One `@name: value` directive and where it may be written.
 #[derive(Debug)]

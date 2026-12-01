@@ -49,11 +49,7 @@ fn opening_and_changing_publish_diagnostics() {
 fn scene_draws_the_open_document_with_pins() {
     let mut s = Server::new();
     open(&mut s, "class A\nclass B\nA --> B\n");
-    let reply = request(
-        &mut s,
-        "trident/scene",
-        json!({ "textDocument": { "uri": URI }, "pins": [{ "key": "A", "x": 500, "y": 70 }] }),
-    );
+    let reply = request(&mut s, "trident/scene", json!({ "textDocument": { "uri": URI }, "pins": [{ "key": "A", "x": 500, "y": 70 }] }));
     let result = &reply["result"];
     assert_eq!(result["version"], 1);
     let a = result["scene"]["items"].as_array().unwrap().iter().find(|i| i["key"] == "A").unwrap();
@@ -101,7 +97,11 @@ fn initialize_advertises_formatting() {
 fn formatting_returns_only_the_lines_that_change() {
     let mut s = Server::new();
     open(&mut s, "class A\nclass   B\n");
-    let reply = request(&mut s, "textDocument/formatting", json!({ "textDocument": { "uri": URI }, "options": { "tabSize": 4, "insertSpaces": true } }));
+    let reply = request(
+        &mut s,
+        "textDocument/formatting",
+        json!({ "textDocument": { "uri": URI }, "options": { "tabSize": 4, "insertSpaces": true } }),
+    );
     let edits = reply["result"].as_array().unwrap();
     assert_eq!(edits.len(), 1);
     assert_eq!(edits[0]["range"]["start"], json!({ "line": 1, "character": 0 }));

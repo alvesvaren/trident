@@ -30,18 +30,9 @@ const CORNER_SNAP_MIN_ASPECT: f64 = 0.4;
 
 /// One path per edge, in `diagram.edges` order. `nodes` is indexed by `NodeId.0`, and
 /// `label_size` gives the width and height of an edge label's text.
-pub fn route(
-    diagram: &Diagram,
-    nodes: &[Placement],
-    label_size: &dyn Fn(&str) -> (f64, f64),
-) -> Vec<EdgePath> {
+pub fn route(diagram: &Diagram, nodes: &[Placement], label_size: &dyn Fn(&str) -> (f64, f64)) -> Vec<EdgePath> {
     let bends = parallel_bends(diagram);
-    diagram
-        .edges
-        .iter()
-        .enumerate()
-        .map(|(index, edge)| route_edge(diagram, nodes, label_size, index, edge, bends[index]))
-        .collect()
+    diagram.edges.iter().enumerate().map(|(index, edge)| route_edge(diagram, nodes, label_size, index, edge, bends[index])).collect()
 }
 
 fn route_edge(
@@ -55,19 +46,10 @@ fn route_edge(
     let (start_head, end_head) = edge.arrow.heads();
     let from = &diagram.nodes[edge.from.0];
     let to = &diagram.nodes[edge.to.0];
-    let (start, end) = connection_points(
-        nodes[edge.from.0],
-        nodes[edge.to.0],
-        head_offset(start_head),
-        head_offset(end_head),
-    );
+    let (start, end) = connection_points(nodes[edge.from.0], nodes[edge.to.0], head_offset(start_head), head_offset(end_head));
 
     // The normal follows node-id order, so A->B and B->A between the same nodes bend apart.
-    let (a, b) = if from.id < to.id {
-        (start, end)
-    } else {
-        (end, start)
-    };
+    let (a, b) = if from.id < to.id { (start, end) } else { (end, start) };
     let normal = unit_normal(a, b);
     let middle = Pt::new((start.x + end.x) / 2.0, (start.y + end.y) / 2.0);
     // A quadratic curve's apex lies halfway to its control point.
@@ -75,23 +57,9 @@ fn route_edge(
     let apex = offset(middle, normal, bend);
 
     let d = if bend == 0.0 {
-        format!(
-            "M {} {} L {} {}",
-            num(start.x),
-            num(start.y),
-            num(end.x),
-            num(end.y)
-        )
+        format!("M {} {} L {} {}", num(start.x), num(start.y), num(end.x), num(end.y))
     } else {
-        format!(
-            "M {} {} Q {} {} {} {}",
-            num(start.x),
-            num(start.y),
-            num(control.x),
-            num(control.y),
-            num(end.x),
-            num(end.y)
-        )
+        format!("M {} {} Q {} {} {} {}", num(start.x), num(start.y), num(control.x), num(control.y), num(end.x), num(end.y))
     };
 
     EdgePath {
@@ -102,10 +70,7 @@ fn route_edge(
         line: edge.arrow.line(),
         start: start_head,
         end: end_head,
-        label: edge
-            .label
-            .as_deref()
-            .map(|text| label_at(apex, text, label_size)),
+        label: edge.label.as_deref().map(|text| label_at(apex, text, label_size)),
     }
 }
 
@@ -113,13 +78,8 @@ fn route_edge(
 fn label_at(at: Pt, markup: &str, label_size: &dyn Fn(&str) -> (f64, f64)) -> EdgeLabel {
     let spans = parse_inline(markup);
     let (w, h) = label_size(&plain_text(&spans));
-    EdgeLabel {
-        rect: Rect::new(at.x - w / 2.0, at.y - h / 2.0, w, h),
-        size: LABEL_FONT_SIZE,
-        runs: runs(spans),
-    }
+    EdgeLabel { rect: Rect::new(at.x - w / 2.0, at.y - h / 2.0, w, h), size: LABEL_FONT_SIZE, runs: runs(spans) }
 }
-
 
 fn head_offset(head: Head) -> f64 {
     if head == Head::None { 0.0 } else { HEAD_OFFSET }
@@ -158,12 +118,7 @@ fn offset(p: Pt, dir: Pt, by: f64) -> Pt {
 }
 
 /// Both ends of the straight line joining two nodes, shortened by the head offsets.
-fn connection_points(
-    from: Placement,
-    to: Placement,
-    start_offset: f64,
-    end_offset: f64,
-) -> (Pt, Pt) {
+fn connection_points(from: Placement, to: Placement, start_offset: f64, end_offset: f64) -> (Pt, Pt) {
     let from_centre = from.rect.center();
     let to_centre = to.rect.center();
     let mut anchor_a = anchor(from, to_centre);
@@ -241,22 +196,14 @@ fn spine_overlap_middle(centre_a: f64, extent_a: f64, centre_b: f64, extent_b: f
 fn snap_to_corner(point: Pt, target: Pt, rect: Rect) -> Pt {
     let (dx, dy) = ((target.x - point.x).abs(), (target.y - point.y).abs());
     let longest = dx.max(dy);
-    let aspect = if longest > 0.0 {
-        dx.min(dy) / longest
-    } else {
-        0.0
-    };
+    let aspect = if longest > 0.0 { dx.min(dy) / longest } else { 0.0 };
     if aspect < CORNER_SNAP_MIN_ASPECT {
         return point;
     }
 
     let threshold = rect.w.min(rect.h) * CORNER_SNAP;
-    let corners = [
-        Pt::new(rect.x, rect.y),
-        Pt::new(rect.right(), rect.y),
-        Pt::new(rect.right(), rect.bottom()),
-        Pt::new(rect.x, rect.bottom()),
-    ];
+    let corners =
+        [Pt::new(rect.x, rect.y), Pt::new(rect.right(), rect.y), Pt::new(rect.right(), rect.bottom()), Pt::new(rect.x, rect.bottom())];
     let mut best = point;
     let mut best_dist = dist_sq(target, point);
     for corner in corners {
@@ -332,20 +279,11 @@ mod tests {
                 order,
             })
             .collect();
-        Diagram {
-            root: GroupId(0),
-            groups: vec![root],
-            nodes,
-            edges,
-            algorithm: Algorithm::Organic,
-        }
+        Diagram { root: GroupId(0), groups: vec![root], nodes, edges, algorithm: Algorithm::Organic }
     }
 
     fn place(x: f64, y: f64, w: f64, h: f64, outline: Outline) -> Placement {
-        Placement {
-            rect: Rect::new(x, y, w, h),
-            outline,
-        }
+        Placement { rect: Rect::new(x, y, w, h), outline }
     }
 
     fn rect_at(x: f64, y: f64) -> Placement {
@@ -358,10 +296,7 @@ mod tests {
 
     /// Parses `M x y L x y` or `M x y Q cx cy x y` into its first and last points.
     fn ends(d: &str) -> (Pt, Pt) {
-        let n: Vec<f64> = d
-            .split_whitespace()
-            .filter_map(|t| t.parse().ok())
-            .collect();
+        let n: Vec<f64> = d.split_whitespace().filter_map(|t| t.parse().ok()).collect();
         (Pt::new(n[0], n[1]), Pt::new(n[n.len() - 2], n[n.len() - 1]))
     }
 
@@ -372,21 +307,14 @@ mod tests {
     }
 
     fn distance_to_polygon(p: Pt, poly: &[Pt]) -> f64 {
-        (0..poly.len())
-            .map(|i| distance_to_segment(p, poly[i], poly[(i + 1) % poly.len()]))
-            .fold(f64::INFINITY, f64::min)
+        (0..poly.len()).map(|i| distance_to_segment(p, poly[i], poly[(i + 1) % poly.len()])).fold(f64::INFINITY, f64::min)
     }
 
     fn distance_to_outline(p: Pt, placement: Placement) -> f64 {
         let r = placement.rect;
         match placement.outline {
             Outline::Rect { .. } => {
-                let corners = [
-                    Pt::new(r.x, r.y),
-                    Pt::new(r.right(), r.y),
-                    Pt::new(r.right(), r.bottom()),
-                    Pt::new(r.x, r.bottom()),
-                ];
+                let corners = [Pt::new(r.x, r.y), Pt::new(r.right(), r.y), Pt::new(r.right(), r.bottom()), Pt::new(r.x, r.bottom())];
                 distance_to_polygon(p, &corners)
             }
             Outline::Ellipse => {
@@ -401,41 +329,23 @@ mod tests {
 
     #[test]
     fn endpoints_lie_on_every_outline() {
-        let outlines = [
-            Outline::Rect { radius: 4.0 },
-            Outline::Ellipse,
-            Outline::Diamond,
-            Outline::Triangle,
-        ];
+        let outlines = [Outline::Rect { radius: 4.0 }, Outline::Ellipse, Outline::Diamond, Outline::Triangle];
         for outline in outlines {
             let a = place(0.0, 0.0, 120.0, 80.0, outline);
             let b = place(300.0, 150.0, 90.0, 70.0, outline);
             let d = diagram(&["A", "B"], &[(0, 1, "---", None)]);
             let paths = route(&d, &[a, b], &label_size);
             let (start, end) = ends(&paths[0].d);
-            assert!(
-                distance_to_outline(start, a) < 0.5,
-                "{outline:?} start {start:?}"
-            );
+            assert!(distance_to_outline(start, a) < 0.5, "{outline:?} start {start:?}");
             assert!(distance_to_outline(end, b) < 0.5, "{outline:?} end {end:?}");
         }
     }
 
     #[test]
     fn heads_and_line_come_from_the_arrow() {
-        let d = diagram(
-            &["A", "B"],
-            &[
-                (0, 1, "*--", None),
-                (0, 1, "<--", None),
-                (0, 1, "..>", None),
-            ],
-        );
+        let d = diagram(&["A", "B"], &[(0, 1, "*--", None), (0, 1, "<--", None), (0, 1, "..>", None)]);
         let paths = route(&d, &[rect_at(0.0, 0.0), rect_at(300.0, 0.0)], &label_size);
-        assert_eq!(
-            (paths[0].start, paths[0].end),
-            (Head::DiamondFilled, Head::None)
-        );
+        assert_eq!((paths[0].start, paths[0].end), (Head::DiamondFilled, Head::None));
         assert_eq!((paths[1].start, paths[1].end), (Head::Arrow, Head::None));
         assert_eq!(paths[0].line, Line::Solid);
         assert_eq!(paths[2].line, Line::Dashed);
@@ -445,16 +355,8 @@ mod tests {
     #[test]
     fn heads_shorten_the_line() {
         let nodes = [rect_at(0.0, 0.0), rect_at(300.0, 0.0)];
-        let single = route(
-            &diagram(&["A", "B"], &[(0, 1, "---", None)]),
-            &nodes,
-            &label_size,
-        );
-        let headed = route(
-            &diagram(&["A", "B"], &[(0, 1, "-->", None)]),
-            &nodes,
-            &label_size,
-        );
+        let single = route(&diagram(&["A", "B"], &[(0, 1, "---", None)]), &nodes, &label_size);
+        let headed = route(&diagram(&["A", "B"], &[(0, 1, "-->", None)]), &nodes, &label_size);
         assert_eq!(ends(&single[0].d).1.x - ends(&headed[0].d).1.x, 5.0);
     }
 
@@ -462,38 +364,15 @@ mod tests {
     fn keys_and_ids_follow_the_diagram() {
         let d = diagram(&["A", "B"], &[(0, 1, "-->", None), (1, 0, "-->", None)]);
         let paths = route(&d, &[rect_at(0.0, 0.0), rect_at(300.0, 0.0)], &label_size);
-        assert_eq!(
-            (
-                paths[0].key.as_str(),
-                paths[0].from.as_str(),
-                paths[0].to.as_str()
-            ),
-            ("e0", "A", "B")
-        );
-        assert_eq!(
-            (
-                paths[1].key.as_str(),
-                paths[1].from.as_str(),
-                paths[1].to.as_str()
-            ),
-            ("e1", "B", "A")
-        );
+        assert_eq!((paths[0].key.as_str(), paths[0].from.as_str(), paths[0].to.as_str()), ("e0", "A", "B"));
+        assert_eq!((paths[1].key.as_str(), paths[1].from.as_str(), paths[1].to.as_str()), ("e1", "B", "A"));
     }
 
     #[test]
     fn parallel_edges_take_different_paths() {
-        let d = diagram(
-            &["A", "B"],
-            &[
-                (0, 1, "-->", None),
-                (0, 1, "-->", None),
-                (1, 0, "-->", None),
-            ],
-        );
+        let d = diagram(&["A", "B"], &[(0, 1, "-->", None), (0, 1, "-->", None), (1, 0, "-->", None)]);
         let paths = route(&d, &[rect_at(0.0, 0.0), rect_at(300.0, 0.0)], &label_size);
-        assert!(
-            paths[0].d.contains(" Q ") && paths[2].d.contains(" Q ") && paths[1].d.contains(" L ")
-        );
+        assert!(paths[0].d.contains(" Q ") && paths[2].d.contains(" Q ") && paths[1].d.contains(" L "));
         assert_ne!(paths[0].d, paths[1].d);
         assert_ne!(paths[0].d, paths[2].d);
         assert_ne!(paths[1].d, paths[2].d);
@@ -523,49 +402,20 @@ mod tests {
 
     #[test]
     fn bent_label_sits_on_the_curve_apex() {
-        let d = diagram(
-            &["A", "B"],
-            &[(0, 1, "---", Some("x")), (0, 1, "---", None)],
-        );
+        let d = diagram(&["A", "B"], &[(0, 1, "---", Some("x")), (0, 1, "---", None)]);
         let paths = route(&d, &[rect_at(0.0, 0.0), rect_at(300.0, 0.0)], &label_size);
-        let n: Vec<f64> = paths[0]
-            .d
-            .split_whitespace()
-            .filter_map(|t| t.parse().ok())
-            .collect();
-        let (p0, c, p1) = (
-            Pt::new(n[0], n[1]),
-            Pt::new(n[2], n[3]),
-            Pt::new(n[4], n[5]),
-        );
-        let on_curve = Pt::new(
-            0.25 * p0.x + 0.5 * c.x + 0.25 * p1.x,
-            0.25 * p0.y + 0.5 * c.y + 0.25 * p1.y,
-        );
+        let n: Vec<f64> = paths[0].d.split_whitespace().filter_map(|t| t.parse().ok()).collect();
+        let (p0, c, p1) = (Pt::new(n[0], n[1]), Pt::new(n[2], n[3]), Pt::new(n[4], n[5]));
+        let on_curve = Pt::new(0.25 * p0.x + 0.5 * c.x + 0.25 * p1.x, 0.25 * p0.y + 0.5 * c.y + 0.25 * p1.y);
         let centre = paths[0].label.as_ref().unwrap().rect.center();
         assert!((centre.x - on_curve.x).abs() < 0.01 && (centre.y - on_curve.y).abs() < 0.01);
     }
 
     #[test]
     fn routing_is_deterministic() {
-        let d = diagram(
-            &["A", "B", "C"],
-            &[
-                (0, 1, "-->", Some("a")),
-                (0, 1, "--|>", None),
-                (1, 2, "o--", None),
-                (2, 0, "..>", None),
-            ],
-        );
-        let nodes = [
-            rect_at(0.0, 0.0),
-            rect_at(300.0, 40.0),
-            rect_at(120.0, 260.0),
-        ];
-        assert_eq!(
-            route(&d, &nodes, &label_size),
-            route(&d, &nodes, &label_size)
-        );
+        let d = diagram(&["A", "B", "C"], &[(0, 1, "-->", Some("a")), (0, 1, "--|>", None), (1, 2, "o--", None), (2, 0, "..>", None)]);
+        let nodes = [rect_at(0.0, 0.0), rect_at(300.0, 40.0), rect_at(120.0, 260.0)];
+        assert_eq!(route(&d, &nodes, &label_size), route(&d, &nodes, &label_size));
     }
 
     #[test]

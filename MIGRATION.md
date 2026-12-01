@@ -28,7 +28,7 @@ The app moves your saved diagram into a document named "Untitled" the first time
 
 ## Behaviour that changed
 
-- **Canvas edits keep your formatting.** Dragging, resizing and unlocking change only the lines they must. Comments and spacing elsewhere stay as written. Previously every canvas action rewrote the whole file and dropped trailing comments.
+- **Canvas edits keep your comments.** Previously every canvas action rewrote the whole file and dropped trailing comments. Now dragging, resizing and unlocking never touch a comment. With **Auto** off they change only the lines they must, so your spacing stays as written too.
 - **Auto-format is on.** Each statement is formatted when you press Enter or type `}`, and canvas edits come back formatted. To keep your own style, untick **Auto** next to **Format**.
 - **One undo per action.** Undoing a drag takes one step, from the editor or the canvas (Ctrl+Z works in both).
 - **Rename refuses clashes.** Renaming a node to a name that already exists, or to a keyword, shows an error instead of merging two nodes.

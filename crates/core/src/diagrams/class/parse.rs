@@ -141,7 +141,11 @@ impl<'a> Parser<'a> {
             }
             Opener::Empty(braces) => (Span::new(braces.start, braces.start + 1), Some(Span::new(braces.end - 1, braces.end)), Vec::new()),
             Opener::None => {
-                self.diagnostics.push(Diagnostic::error(line.code_span, "group-without-block", "A group needs a body: add `{` at the end of the line."));
+                self.diagnostics.push(Diagnostic::error(
+                    line.code_span,
+                    "group-without-block",
+                    "A group needs a body: add `{` at the end of the line.",
+                ));
                 return Item::Error(line.span);
             }
         };
@@ -284,11 +288,7 @@ pub fn suggest_keyword(word: &str) -> Option<&'static str> {
 /// The most helpful message for a line that is neither a declaration nor a relation.
 fn statement_error(line: SourceLine<'_>, toks: &[Token]) -> Diagnostic {
     if let Some((first, keyword)) = toks.first().and_then(|t| Some((t, suggest_keyword(t.text)?))) {
-        return Diagnostic::error(
-            first.span,
-            "unknown-keyword",
-            format!("Unknown keyword `{}`. Did you mean `{keyword}`?", first.text),
-        );
+        return Diagnostic::error(first.span, "unknown-keyword", format!("Unknown keyword `{}`. Did you mean `{keyword}`?", first.text));
     }
     if line.code.contains(['-', '.', '<', '>', '|', '*']) {
         return Diagnostic::error(
@@ -297,11 +297,7 @@ fn statement_error(line: SourceLine<'_>, toks: &[Token]) -> Diagnostic {
             "This is not a valid relation. Write it like `A --> B`; hover an arrow to see what it means.",
         );
     }
-    Diagnostic::error(
-        line.code_span,
-        "invalid-statement",
-        "Expected a declaration such as `class A`, or a relation such as `A --> B`.",
-    )
+    Diagnostic::error(line.code_span, "invalid-statement", "Expected a declaration such as `class A`, or a relation such as `A --> B`.")
 }
 
 #[cfg(test)]

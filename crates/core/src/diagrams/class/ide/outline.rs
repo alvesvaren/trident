@@ -119,11 +119,7 @@ pub fn folding_ranges(src: &str) -> Vec<FoldingRange> {
 }
 
 fn block(s: &Source, open: Span, close: Span) -> FoldingRange {
-    FoldingRange {
-        start_line: s.index.position(open.start).line,
-        end_line: s.index.position(close.start).line,
-        kind: FoldKind::Block,
-    }
+    FoldingRange { start_line: s.index.position(open.start).line, end_line: s.index.position(close.start).line, kind: FoldKind::Block }
 }
 
 #[cfg(test)]
@@ -150,14 +146,6 @@ mod tests {
     fn folding_covers_blocks_and_comment_runs() {
         let src = "%% one\n%% two\nclass A {\n    + x\n}\n%% lone\ngroup G {\n    class B {\n    }\n}\nclass C {}\nclass D {\n";
         let ranges: Vec<_> = folding_ranges(src).iter().map(|r| (r.start_line, r.end_line, r.kind)).collect();
-        assert_eq!(
-            ranges,
-            [
-                (0, 1, FoldKind::Comment),
-                (2, 4, FoldKind::Block),
-                (6, 9, FoldKind::Block),
-                (7, 8, FoldKind::Block),
-            ]
-        );
+        assert_eq!(ranges, [(0, 1, FoldKind::Comment), (2, 4, FoldKind::Block), (6, 9, FoldKind::Block), (7, 8, FoldKind::Block),]);
     }
 }
