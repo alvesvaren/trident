@@ -19,19 +19,20 @@ monaco.languages.setLanguageConfiguration(LANGUAGE_ID, {
   ],
 });
 
-// Only comments and strings live here. Keywords come from the language server.
+// Only comments, strings and numbers live here. Keywords come from the language server.
 monaco.languages.setMonarchTokensProvider(LANGUAGE_ID, {
   tokenizer: {
     root: [
       [/%%.*$/, "comment"],
       [/"[^"]*"/, "string"],
+      [/-?\d+/, "number"],
     ],
   },
 });
 
-// Token colours follow the canvas: kinds in the class title blue, symbols in the interface green.
-// The names are the semantic token types the language server advertises.
-type TokenName = "keyword" | "type" | "modifier" | "operator" | "macro" | "variable" | "string" | "comment";
+// A VS Code-like palette: every keyword in one purple, names in light blue. `TokenName` lists the
+// semantic token types the language server advertises, plus `number` from the tokenizer above.
+type TokenName = "keyword" | "type" | "modifier" | "operator" | "macro" | "variable" | "string" | "comment" | "number";
 
 const tokenRules = (colours: Record<TokenName, string>) =>
   Object.entries(colours).map(([token, foreground]) => ({ token, foreground }));
@@ -40,29 +41,31 @@ monaco.editor.defineTheme("trident-dark", {
   base: "vs-dark",
   inherit: true,
   rules: tokenRules({
-    keyword: "d8b4fe",
-    type: "93c5fd",
-    modifier: "fdba74",
-    operator: "d4d4d4",
-    macro: "67e8f9",
-    variable: "86efac",
-    string: "fde047",
-    comment: "737373",
+    keyword: "C586C0",
+    type: "C586C0",
+    modifier: "C586C0",
+    macro: "C586C0",
+    operator: "D4D4D4",
+    variable: "9CDCFE",
+    string: "CE9178",
+    number: "B5CEA8",
+    comment: "777777",
   }),
-  colors: { "editor.background": "#1a1a1a" },
+  colors: {},
 });
 monaco.editor.defineTheme("trident-light", {
   base: "vs",
   inherit: true,
   rules: tokenRules({
-    keyword: "7e22ce",
-    type: "1d4ed8",
-    modifier: "c2410c",
-    operator: "525252",
-    macro: "0e7490",
-    variable: "15803d",
-    string: "a16207",
-    comment: "737373",
+    keyword: "AF00DB",
+    type: "AF00DB",
+    modifier: "AF00DB",
+    macro: "AF00DB",
+    operator: "000000",
+    variable: "001080",
+    string: "A31515",
+    number: "098658",
+    comment: "6A9955",
   }),
   colors: {},
 });
