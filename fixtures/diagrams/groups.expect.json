@@ -1,0 +1,133 @@
+{
+  "edges": [
+    {
+      "end": "arrow",
+      "from": "User",
+      "line": "solid",
+      "start": "none",
+      "to": "Account"
+    },
+    {
+      "end": "arrow",
+      "from": "Account",
+      "line": "solid",
+      "start": "none",
+      "to": "Repository"
+    },
+    {
+      "end": "arrow",
+      "from": "Anonymous1",
+      "line": "dashed",
+      "start": "none",
+      "to": "User"
+    },
+    {
+      "end": "arrow",
+      "from": "InFixed",
+      "line": "solid",
+      "start": "none",
+      "to": "Anonymous2"
+    }
+  ],
+  "errors": [],
+  "groups": [
+    {
+      "id": "Model",
+      "members": [
+        "Account",
+        "Repository",
+        "User"
+      ]
+    },
+    {
+      "id": "Storage",
+      "members": [
+        "Repository"
+      ]
+    },
+    {
+      "id": "Fixed",
+      "members": [
+        "InFixed"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "Account",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "Account"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Anonymous1",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "Anonymous1"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Anonymous2",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "Anonymous2"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "InFixed",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "InFixed"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Repository",
+      "implicit": false,
+      "locked": true,
+      "pos": {
+        "x": 20,
+        "y": 30
+      },
+      "shape": "class",
+      "title": [
+        {
+          "text": "Repository"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "User",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "User"
+        }
+      ]
+    }
+  ]
+}

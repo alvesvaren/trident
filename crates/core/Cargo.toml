@@ -1,0 +1,20 @@
+[package]
+name = "trident-core"
+version = "0.1.0"
+description = "The Trident language: parsing, diagram models, layout, routing, edits and formatting"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# Emits TypeScript declarations for the types that cross into the browser.
+ts = ["dep:tsify", "dep:wasm-bindgen"]
+
+[dependencies]
+serde.workspace = true
+tsify = { workspace = true, optional = true }
+wasm-bindgen = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true
+insta.workspace = true

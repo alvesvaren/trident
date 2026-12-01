@@ -1,0 +1,77 @@
+{
+  "edges": [
+    {
+      "end": "arrow",
+      "from": "A",
+      "line": "solid",
+      "start": "none",
+      "to": "B"
+    },
+    {
+      "end": "diamond_filled",
+      "from": "C",
+      "line": "solid",
+      "start": "none",
+      "to": "D"
+    },
+    {
+      "end": "none",
+      "from": "C",
+      "line": "solid",
+      "start": "none",
+      "to": "B"
+    }
+  ],
+  "errors": [],
+  "groups": [],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "A",
+      "implicit": true,
+      "locked": false,
+      "shape": "rect",
+      "title": [
+        {
+          "text": "A"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "B",
+      "implicit": true,
+      "locked": false,
+      "shape": "rect",
+      "title": [
+        {
+          "text": "B"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "C",
+      "implicit": false,
+      "locked": false,
+      "shape": "ellipse",
+      "title": [
+        {
+          "text": "C"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "D",
+      "implicit": true,
+      "locked": false,
+      "shape": "rect",
+      "title": [
+        {
+          "text": "D"
+        }
+      ]
+    }
+  ]
+}

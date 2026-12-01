@@ -1,0 +1,8 @@
+{
+  "source": "diagrams/positions-and-sizes.trd",
+  "op": { "type": "Unpin", "key": "Locked" },
+  "expect": {
+    "nodes": [{ "id": "Locked", "locked": false }, { "id": "Both", "locked": true, "pos": { "x": -50, "y": -40 } }],
+    "sourceContains": ["@pos: (-50, -40)"]
+  }
+}

@@ -1,0 +1,4 @@
+class A {
+    + field: string
+class B
+A --> B

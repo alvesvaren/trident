@@ -1,0 +1,8 @@
+rectangle Start
+circle Process
+diamond Decision
+node End
+
+Start --> Process
+Process --> Decision
+Decision --> End

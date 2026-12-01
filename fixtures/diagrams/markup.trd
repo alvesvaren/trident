@@ -1,0 +1,11 @@
+class *Shape* {
+    + __count__: int
+    + *area*(): number
+    + ___both___: bool
+    + ~~partial~~: key
+    + snake_case_name: string
+    + literal \*star\* and \_under\_
+}
+class __Config__ "Global __config__"
+class Plain "Label with *italic* text"
+Shape --> Config

@@ -1,0 +1,5 @@
+{
+  "source": "diagrams/positions-and-sizes.trd",
+  "op": { "type": "SetRect", "key": "Free", "x": 400, "y": 300 },
+  "expect": { "nodes": [{ "id": "Free", "locked": true, "pos": { "x": 400, "y": 300 } }] }
+}

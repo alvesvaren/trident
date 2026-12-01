@@ -1,0 +1,232 @@
+{
+  "edges": [
+    {
+      "end": "none",
+      "from": "Customer",
+      "line": "solid",
+      "start": "none",
+      "to": "Places"
+    },
+    {
+      "end": "none",
+      "from": "Places",
+      "line": "solid",
+      "start": "none",
+      "to": "Order"
+    },
+    {
+      "end": "none",
+      "from": "Customer",
+      "line": "solid",
+      "start": "none",
+      "to": "Has"
+    },
+    {
+      "end": "none",
+      "from": "Has",
+      "line": "solid",
+      "start": "none",
+      "to": "Dependent"
+    },
+    {
+      "end": "none",
+      "from": "Customer",
+      "line": "solid",
+      "start": "none",
+      "to": "IsA"
+    },
+    {
+      "end": "none",
+      "from": "IsA",
+      "line": "solid",
+      "start": "none",
+      "to": "Premium"
+    },
+    {
+      "end": "none",
+      "from": "Customer",
+      "line": "solid",
+      "start": "none",
+      "to": "CustomerId"
+    },
+    {
+      "end": "none",
+      "from": "Customer",
+      "line": "solid",
+      "start": "none",
+      "to": "Name"
+    },
+    {
+      "end": "none",
+      "from": "Dependent",
+      "line": "solid",
+      "start": "none",
+      "to": "DependentName"
+    },
+    {
+      "end": "none",
+      "from": "Order",
+      "line": "solid",
+      "start": "none",
+      "to": "OrderId"
+    },
+    {
+      "end": "none",
+      "from": "Order",
+      "line": "solid",
+      "start": "none",
+      "to": "Date"
+    }
+  ],
+  "errors": [],
+  "groups": [],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "Customer",
+      "implicit": false,
+      "locked": false,
+      "shape": "rect",
+      "title": [
+        {
+          "text": "Customer"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "CustomerId",
+      "implicit": false,
+      "locked": false,
+      "shape": "ellipse",
+      "title": [
+        {
+          "text": "CustomerId",
+          "underline": "solid"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Date",
+      "implicit": false,
+      "locked": false,
+      "shape": "ellipse",
+      "title": [
+        {
+          "text": "Date"
+        }
+      ]
+    },
+    {
+      "border": "double",
+      "id": "Dependent",
+      "implicit": false,
+      "locked": false,
+      "shape": "rect",
+      "title": [
+        {
+          "text": "Dependent"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "DependentName",
+      "implicit": false,
+      "locked": false,
+      "shape": "ellipse",
+      "title": [
+        {
+          "text": "DependentName",
+          "underline": "dashed"
+        }
+      ]
+    },
+    {
+      "border": "double",
+      "id": "Has",
+      "implicit": false,
+      "locked": false,
+      "shape": "diamond",
+      "title": [
+        {
+          "text": "Has"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "IsA",
+      "implicit": false,
+      "locked": false,
+      "shape": "triangle",
+      "title": [
+        {
+          "text": "IsA"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Name",
+      "implicit": false,
+      "locked": false,
+      "shape": "ellipse",
+      "title": [
+        {
+          "text": "Name"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Order",
+      "implicit": false,
+      "locked": false,
+      "shape": "rect",
+      "title": [
+        {
+          "text": "Order"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "OrderId",
+      "implicit": false,
+      "locked": false,
+      "shape": "ellipse",
+      "title": [
+        {
+          "text": "OrderId",
+          "underline": "solid"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Places",
+      "implicit": false,
+      "locked": false,
+      "shape": "diamond",
+      "title": [
+        {
+          "text": "Places"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Premium",
+      "implicit": false,
+      "locked": false,
+      "shape": "rect",
+      "title": [
+        {
+          "text": "Premium"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "source": "diagrams/implicit-nodes.trd",
+  "op": { "type": "Rename", "from": "Declared", "to": "Root" },
+  "expect": {
+    "nodes": [{ "id": "Root", "implicit": false }],
+    "absentNodes": ["Declared"],
+    "edges": [
+      { "from": "Root", "to": "Implicit1", "line": "solid", "start": "none", "end": "arrow" },
+      { "from": "Implicit2", "to": "Root", "line": "solid", "start": "none", "end": "triangle" }
+    ]
+  }
+}

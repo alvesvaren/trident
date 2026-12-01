@@ -1,0 +1,5 @@
+{
+  "source": "diagrams/groups.trd",
+  "op": { "type": "SetGroupPos", "key": "Fixed", "x": 900, "y": 500 },
+  "expect": { "sourceContains": ["@pos: (900, 500)"] }
+}

@@ -1,0 +1,19 @@
+{
+  "source": "diagrams/readme-shapes.trd",
+  "op": {
+    "type": "Rename",
+    "from": "Start",
+    "to": "End"
+  },
+  "expect": {
+    "nodes": [
+      {
+        "id": "Start"
+      },
+      {
+        "id": "End"
+      }
+    ],
+    "sourceUnchanged": true
+  }
+}

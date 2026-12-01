@@ -1,0 +1,53 @@
+{
+  "edges": [
+    {
+      "end": "arrow",
+      "from": "OuterClass",
+      "line": "solid",
+      "start": "none",
+      "to": "Nested"
+    }
+  ],
+  "errors": [],
+  "groups": [
+    {
+      "id": "Outer",
+      "members": [
+        "Nested",
+        "OuterClass"
+      ]
+    },
+    {
+      "id": "Inner",
+      "members": [
+        "Nested"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "Nested",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "Nested"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "OuterClass",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "OuterClass"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "source": "diagrams/groups.trd",
+  "op": { "type": "UnpinAll" },
+  "expect": {
+    "nodes": [{ "id": "Repository", "locked": false }],
+    "sourceLacks": ["@pos"]
+  }
+}

@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/lsp"]
+
+[workspace.package]
+edition = "2024"
+license = "none"
+repository = "https://github.com/alvesvaren/trident"
+
+[workspace.dependencies]
+trident-core = { path = "crates/core" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+lsp-types = "0.97.0"
+tsify = { version = "0.5.8", default-features = false, features = ["js"] }
+wasm-bindgen = "0.2.130"
+console_error_panic_hook = "0.1.7"
+insta = { version = "1.49.0", features = ["json"] }
+
+[profile.release]
+lto = true
+codegen-units = 1

@@ -1,0 +1,19 @@
+%% Header comment
+%% spanning two lines
+
+class A {
+    %% comment inside a block
+    + field: string
+
+    + other: number
+}
+
+
+class B   %% trailing comment
+A-->B : uses   %% trailing after a relation
+
+group G {
+    %% comment in a group
+    class C
+}
+%% Final comment

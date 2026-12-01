@@ -1,0 +1,4 @@
+class Declared
+Declared --> Implicit1
+Implicit1 ..> Implicit2 : uses
+Implicit2 --|> Declared
