@@ -14,4 +14,5 @@ echo "Installing wasm-pack..."
 curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh -s -- -y
 
 echo "Building the web app..."
+export PATH="$(npm prefix -g)/bin:$PATH"
 pnpm --dir web build
