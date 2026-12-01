@@ -65,8 +65,15 @@ pub fn complete(src: &str, pos: Position) -> Completions {
     let word_start = offset - trailing(prefix, |c| c.is_alphanumeric() || c == '_' || c == '@');
 
     if scope == Scope::Node {
-        let is_directive = trimmed.is_empty() || (trimmed.starts_with('@') && !trimmed.contains([' ', ':']));
-        return if is_directive { reply(word_start, directives(scope)) } else { nothing };
+        if trimmed.starts_with('@') && !trimmed.contains([' ', ':']) {
+            return reply(word_start, directives(scope));
+        }
+        if is_word(trimmed) {
+            let mut items = directives(scope);
+            items.extend(member_snippets());
+            return reply(word_start, items);
+        }
+        return nothing;
     }
     if let Some(typed) = trimmed.strip_prefix('@') {
         return match typed.split_once(':') {
@@ -223,25 +230,127 @@ fn modifiers() -> Vec<Completion> {
         .collect()
 }
 
+fn snippet_item(label: &str, detail: &str, doc: Doc, insert_text: &str) -> Completion {
+    Completion {
+        label: label.to_string(),
+        kind: CompletionKind::Snippet,
+        detail: Some(detail.to_string()),
+        documentation: doc_markdown(doc),
+        insert_text: insert_text.to_string(),
+        snippet: true,
+    }
+}
+
+fn member_snippets() -> Vec<Completion> {
+    vec![
+        snippet_item(
+            "field",
+            "member field",
+            Doc { summary: "A class attribute with visibility (+, -, #, ~).", example: "+ id: string" },
+            "${1|+,-,#,~|} ${2:name}: ${3:type}",
+        ),
+        snippet_item(
+            "method",
+            "member method",
+            Doc { summary: "A class method with visibility, parameters and return type.", example: "+ total(): number" },
+            "${1|+,-,#,~|} ${2:name}(${3}): ${4:void}",
+        ),
+        snippet_item(
+            "separator",
+            "horizontal divider",
+            Doc {
+                summary: "Draws a horizontal rule inside a class box, e.g. between fields and methods.",
+                example: "class Order {\n    + id: string\n    ---\n    + total(): number\n}",
+            },
+            "---",
+        ),
+    ]
+}
+
 fn line_start_items() -> Vec<Completion> {
     let mut items = kinds();
     items.extend(modifiers());
-    items.push(Completion {
-        label: "group".to_string(),
-        kind: CompletionKind::Snippet,
-        detail: Some("group block".to_string()),
-        documentation: doc_markdown(GROUP_DOC),
-        insert_text: "group ${1:Name} {\n    $0\n}".to_string(),
-        snippet: true,
-    });
-    items.push(Completion {
-        label: "relation".to_string(),
-        kind: CompletionKind::Snippet,
-        detail: Some("A --> B".to_string()),
-        documentation: "Connects two nodes. Hover an arrow to see what it means.\n\n```trident\nOrder --> Customer\n```".to_string(),
-        insert_text: "${1:From} --> ${2:To}".to_string(),
-        snippet: true,
-    });
+    items.extend([
+        snippet_item(
+            "class {}",
+            "class with body",
+            NodeKind::Class.doc(),
+            "class ${1:Name} {\n    + ${2:field}: ${3:type}\n    $0\n}",
+        ),
+        snippet_item(
+            "interface {}",
+            "interface with body",
+            NodeKind::Interface.doc(),
+            "interface ${1:Name} {\n    + ${2:method}(): ${3:void}\n    $0\n}",
+        ),
+        snippet_item(
+            "enum {}",
+            "enum with values",
+            NodeKind::Enum.doc(),
+            "enum ${1:Name} {\n    ${2:Value1}\n    ${3:Value2}\n}",
+        ),
+        snippet_item(
+            "struct {}",
+            "struct with body",
+            NodeKind::Struct.doc(),
+            "struct ${1:Name} {\n    + ${2:field}: ${3:type}\n}",
+        ),
+        snippet_item(
+            "abstract class {}",
+            "abstract class with body",
+            Doc { summary: "An abstract class with a body of members.", example: "abstract class Shape {\n    + area(): number\n}" },
+            "abstract class ${1:Name} {\n    + ${2:method}(): ${3:void}\n    $0\n}",
+        ),
+        snippet_item("group", "group block", GROUP_DOC, "group ${1:Name} {\n    $0\n}"),
+        snippet_item(
+            "relation",
+            "A --> B",
+            Doc { summary: "Connects two nodes. Hover an arrow to see what it means.", example: "Order --> Customer" },
+            "${1:From} --> ${2:To}",
+        ),
+        snippet_item(
+            "relation-label",
+            "A --> B : label",
+            Doc { summary: "Connects two nodes with a label on the edge.", example: "Order --> Customer : placed by" },
+            "${1:From} --> ${2:To} : ${3:label}",
+        ),
+        snippet_item(
+            "extends",
+            "Child --|> Parent",
+            Doc { summary: "Inheritance: the child extends the parent.", example: "Dog --|> Animal" },
+            "${1:Child} --|> ${2:Parent}",
+        ),
+        snippet_item(
+            "implements",
+            "Impl ..|> Interface",
+            Doc { summary: "Realization: a class implements an interface.", example: "Circle ..|> Drawable" },
+            "${1:Impl} ..|> ${2:Interface}",
+        ),
+        snippet_item(
+            "composes",
+            "Owner *-- Part",
+            Doc { summary: "Composition: the owner owns the part.", example: "Order *-- LineItem" },
+            "${1:Owner} *-- ${2:Part}",
+        ),
+        snippet_item(
+            "er-entity",
+            "ER entity + attribute",
+            Doc {
+                summary: "An ER entity rectangle linked to an attribute ellipse.",
+                example: "rectangle Customer\ncircle Name\nCustomer --- Name",
+            },
+            "rectangle ${1:Entity}\ncircle ${2:Attribute}\n${1:Entity} --- ${2:Attribute}",
+        ),
+        snippet_item(
+            "er-relation",
+            "ER relationship",
+            Doc {
+                summary: "Two ER entities connected through a diamond relationship with cardinalities.",
+                example: "rectangle Customer\ndiamond Places\nrectangle Order\nCustomer --- Places : 1\nPlaces --- Order : N",
+            },
+            "rectangle ${1:EntityA}\ndiamond ${2:Relates}\nrectangle ${3:EntityB}\n${1:EntityA} --- ${2:Relates} : ${4:1}\n${2:Relates} --- ${3:EntityB} : ${5:N}",
+        ),
+    ]);
     items
 }
 
@@ -307,7 +416,9 @@ mod tests {
     #[test]
     fn a_line_start_offers_declarations_snippets_and_symbols() {
         let c = at("class A\ngroup G {\n}\n|");
-        for label in ["class", "circle", "abstract", "weak", "group", "relation", "@layout", "A"] {
+        for label in
+            ["class", "class {}", "interface {}", "enum {}", "circle", "abstract", "weak", "group", "relation", "er-entity", "@layout", "A"]
+        {
             assert!(has(&c, label), "missing {label} in {:?}", labels(&c));
         }
         assert!(!has(&c, "G"), "groups are not endpoints");
@@ -335,9 +446,9 @@ mod tests {
     }
 
     #[test]
-    fn a_node_block_offers_its_directives() {
+    fn a_node_block_offers_its_directives_and_member_snippets() {
         let c = at("class A {\n    |\n}\n");
-        assert_eq!(labels(&c), ["@pos", "@width", "@height"]);
+        assert_eq!(labels(&c), ["@pos", "@width", "@height", "field", "method", "separator"]);
         assert_eq!(labels(&at("class A {\n    @w|\n}\n")), ["@pos", "@width", "@height"]);
         assert_eq!(at("class A {\n    + field|\n}\n").items, vec![]);
     }

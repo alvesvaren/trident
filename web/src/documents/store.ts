@@ -99,6 +99,16 @@ export class DocumentStore {
     return this.createWith(name, text);
   }
 
+  /** Switches to an existing document with `name`, or creates one with `text`. */
+  openOrSwitch(name: string, text: string): string {
+    const existing = this.index.find(meta => meta.name === name);
+    if (existing) {
+      this.switchTo(existing.id);
+      return existing.id;
+    }
+    return this.createWith(name, text);
+  }
+
   /** Returns false when the name is empty after trimming. */
   rename(id: string, name: string): boolean {
     const trimmed = name.trim();

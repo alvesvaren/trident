@@ -1,6 +1,7 @@
 //! Source edits for canvas actions. Each edit touches only the lines it must, so comments,
 //! blank lines and formatting everywhere else stay as written.
 
+use crate::geometry::Size;
 use crate::syntax::text::Span;
 
 use super::cst::{BodyLine, Directive, File, GroupDecl, Item, NodeBlock, NodeDecl};
@@ -10,22 +11,46 @@ const INDENT: &str = "    ";
 /// A byte-range replacement. The caller turns these into editor positions.
 pub type ByteEdit = (Span, String);
 
+enum PropChange {
+    Set(String),
+    Remove,
+}
+
+/// Target position and optional size for [`set_rect`]. When `natural` is given, a dimension
+/// matching the node's auto-generated size is omitted (or removed if previously set).
+pub struct RectEdit {
+    pub x: f64,
+    pub y: f64,
+    pub w: Option<f64>,
+    pub h: Option<f64>,
+    pub natural: Option<Size>,
+}
+
 /// Sets an item's `@pos`, and for nodes optionally `@width` and `@height`. Existing directives
-/// are rewritten in place. Missing ones are added to the block, which is created if needed.
+/// are rewritten in place, and missing ones are added to the block (which is created if needed).
 /// Returns `None` when no declaration has this key.
-pub fn set_rect(src: &str, file: &File, key: &str, x: f64, y: f64, w: Option<f64>, h: Option<f64>) -> Option<Vec<ByteEdit>> {
-    let mut values = vec![("pos", format!("({}, {})", whole(x), whole(y)))];
-    values.extend(w.map(|w| ("width", whole(w).to_string())));
-    values.extend(h.map(|h| ("height", whole(h).to_string())));
+pub fn set_rect(src: &str, file: &File, key: &str, rect: RectEdit) -> Option<Vec<ByteEdit>> {
+    let mut changes = vec![("pos", PropChange::Set(format!("({}, {})", whole(rect.x), whole(rect.y))))];
+    if let Some(w) = rect.w {
+        changes.push(("width", size_change(w, rect.natural.map(|s| s.w))));
+    }
+    if let Some(h) = rect.h {
+        changes.push(("height", size_change(h, rect.natural.map(|s| s.h))));
+    }
 
     if let Some(node) = file.nodes().into_iter().find(|n| n.id.text == key) {
-        return Some(set_on_node(src, node, &values));
+        return Some(set_on_node(src, node, &changes));
     }
     let group = find_group(file, key)?;
     let existing: Vec<&Directive> = group.directives().collect();
     let first = group.items.iter().find_map(content_start);
     let indent = first.map_or_else(|| format!("{}{INDENT}", group.indent), |at| indent_at(src, at));
-    Some(set_in_block(&existing, group.line.end, &indent, &values[..1]))
+    Some(set_in_block(src, &existing, group.line.end, &indent, &changes[..1]))
+}
+
+fn size_change(value: f64, natural: Option<f64>) -> PropChange {
+    let rounded = whole(value);
+    if natural.is_some_and(|n| rounded == whole(n)) { PropChange::Remove } else { PropChange::Set(rounded.to_string()) }
 }
 
 /// Positions and sizes are written as whole pixels.
@@ -42,11 +67,17 @@ fn find_group<'a>(file: &'a File, key: &str) -> Option<&'a GroupDecl> {
     groups.into_iter().find(|g| g.name.as_ref().is_some_and(|name| name.text == key))
 }
 
-fn set_on_node(src: &str, node: &NodeDecl, values: &[(&str, String)]) -> Vec<ByteEdit> {
+fn set_on_node(src: &str, node: &NodeDecl, changes: &[(&str, PropChange)]) -> Vec<ByteEdit> {
     let Some(block) = &node.block else {
         // `class B   %% note` becomes `class B {   %% note` plus the new lines.
         let inner = format!("{}{INDENT}", node.indent);
-        let lines: String = values.iter().map(|(name, value)| format!("\n{inner}@{name}: {value}")).collect();
+        let lines: String = changes
+            .iter()
+            .filter_map(|(name, change)| match change {
+                PropChange::Set(value) => Some(format!("\n{inner}@{name}: {value}")),
+                PropChange::Remove => None,
+            })
+            .collect();
         let tail = format!("{lines}\n{}}}", node.indent);
         if node.code_end == node.line.end {
             return vec![(Span::empty(node.line.end), format!(" {{{tail}"))];
@@ -60,22 +91,29 @@ fn set_on_node(src: &str, node: &NodeDecl, values: &[(&str, String)]) -> Vec<Byt
         _ => None,
     });
     let indent = first.map_or_else(|| format!("{}{INDENT}", node.indent), |at| indent_at(src, at));
-    set_in_block(&existing, node.line.end, &indent, values)
+    set_in_block(src, &existing, node.line.end, &indent, changes)
 }
 
-/// Rewrites existing directives and inserts the rest after the last directive, or after the
-/// opening line when there is none.
-fn set_in_block(existing: &[&Directive], open_line_end: usize, indent: &str, values: &[(&str, String)]) -> Vec<ByteEdit> {
+/// Rewrites or removes existing directives, and inserts missing ones after the last kept
+/// directive (or after the opening line when none remain).
+fn set_in_block(src: &str, existing: &[&Directive], open_line_end: usize, indent: &str, changes: &[(&str, PropChange)]) -> Vec<ByteEdit> {
     let mut edits = Vec::new();
     let mut inserted = String::new();
-    for (name, value) in values {
-        match existing.iter().find(|d| d.name.text == *name) {
-            Some(d) => edits.push((d.value.span, value.clone())),
-            None => inserted.push_str(&format!("\n{indent}@{name}: {value}")),
+    let mut removed: Vec<Span> = Vec::new();
+    for (name, change) in changes {
+        let found = existing.iter().find(|d| d.name.text == *name);
+        match (found, change) {
+            (Some(d), PropChange::Set(value)) => edits.push((d.value.span, value.clone())),
+            (None, PropChange::Set(value)) => inserted.push_str(&format!("\n{indent}@{name}: {value}")),
+            (Some(d), PropChange::Remove) => {
+                edits.push((whole_line(src, d.line), String::new()));
+                removed.push(d.line);
+            }
+            (None, PropChange::Remove) => {}
         }
     }
     if !inserted.is_empty() {
-        let at = existing.last().map_or(open_line_end, |d| d.line.end);
+        let at = existing.iter().rev().find(|d| !removed.contains(&d.line)).map_or(open_line_end, |d| d.line.end);
         edits.push((Span::empty(at), inserted));
     }
     edits.sort_by_key(|(span, _)| span.start);
@@ -205,7 +243,12 @@ mod tests {
 
     fn set(src: &str, key: &str, x: f64, y: f64, w: Option<f64>, h: Option<f64>) -> String {
         let (file, _) = parse(src);
-        apply(src, &set_rect(src, &file, key, x, y, w, h).expect("key exists"))
+        apply(src, &set_rect(src, &file, key, RectEdit { x, y, w, h, natural: None }).expect("key exists"))
+    }
+
+    fn set_with_natural(src: &str, key: &str, x: f64, y: f64, w: Option<f64>, h: Option<f64>, natural: Size) -> String {
+        let (file, _) = parse(src);
+        apply(src, &set_rect(src, &file, key, RectEdit { x, y, w, h, natural: Some(natural) }).expect("key exists"))
     }
 
     #[test]
@@ -245,7 +288,29 @@ mod tests {
     #[test]
     fn unknown_keys_are_not_edited() {
         let (file, _) = parse("class A\n");
-        assert_eq!(set_rect("class A\n", &file, "Nope", 0.0, 0.0, None, None), None);
+        assert_eq!(set_rect("class A\n", &file, "Nope", RectEdit { x: 0.0, y: 0.0, w: None, h: None, natural: None }), None);
+    }
+
+    #[test]
+    fn dimensions_matching_natural_size_are_omitted_and_removed() {
+        let natural = Size::new(120.0, 58.0);
+        // Single-axis resize: only width changed, so height stays auto-generated.
+        assert_eq!(
+            set_with_natural("class A\n", "A", 10.0, 20.0, Some(200.0), Some(58.0), natural),
+            "class A {\n    @pos: (10, 20)\n    @width: 200\n}\n"
+        );
+        // Resizing width back to natural removes the existing @width and keeps @height.
+        let src = "class A {\n    @pos: (10, 20)\n    @width: 200\n    @height: 100\n}\n";
+        assert_eq!(
+            set_with_natural(src, "A", 10.0, 20.0, Some(120.0), Some(100.0), natural),
+            "class A {\n    @pos: (10, 20)\n    @height: 100\n}\n"
+        );
+        // Removing the only existing directive while inserting @pos leaves no overlap.
+        let src = "class A {\n    @width: 200\n}\n";
+        assert_eq!(set_with_natural(src, "A", 10.0, 20.0, Some(120.0), Some(58.0), natural), "class A {\n    @pos: (10, 20)\n}\n");
+        // Plain move (w/h None) preserves existing @width/@height.
+        let src = "class A {\n    @width: 120\n}\n";
+        assert_eq!(set_with_natural(src, "A", 10.0, 20.0, None, None, natural), "class A {\n    @width: 120\n    @pos: (10, 20)\n}\n");
     }
 
     fn unpinned(src: &str, key: &str) -> String {

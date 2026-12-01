@@ -110,3 +110,15 @@ fn a_block_being_typed_into_is_never_collapsed() {
 fn an_empty_block_collapses_once_its_line_is_finished() {
     assert_eq!(on_type("class A {\n}\n\nclass B\n", 2, "\n"), "class A\n\nclass B\n");
 }
+
+#[test]
+fn pressing_enter_on_blank_lines_is_not_stripped() {
+    // Trailing blank lines at end of file stay while the user adds space.
+    let eof = "class A\n\n";
+    assert_eq!(on_type(eof, 2, "\n"), eof);
+    let eof_three = "class A\n\n\n";
+    assert_eq!(on_type(eof_three, 3, "\n"), eof_three);
+    // Extra blank lines in the middle of a file stay while the user splits blocks apart.
+    let middle = "class A\n\n\nclass B\n";
+    assert_eq!(on_type(middle, 2, "\n"), middle);
+}

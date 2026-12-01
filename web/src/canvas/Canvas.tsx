@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { TransformComponent, TransformWrapper, useControls, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
-import { Download, Image, LockOpen, Maximize, Minus, Moon, Plus, Sun } from "lucide-react";
+import { Download, Image, LockOpen, Maximize, Maximize2, Minimize2, Minus, Moon, Plus, Sun } from "lucide-react";
 import type { Rect, Scene } from "../../wasm/trident";
 import { runEditorCommand, useActiveDocument } from "../editor/document";
 import { Button } from "../ui/Button";
+import { useDismiss } from "../ui/useDismiss";
 import { commitCanvasEdit } from "./canvasEdit";
 import { exportPng, exportSvg, PNG_SCALES } from "./export";
 import { SceneSvg, viewport } from "./SceneSvg";
@@ -75,42 +76,71 @@ function useFitFirstScene(documentUri: string, scene: Scene | undefined, fit: ()
   }, [documentUri, scene, fit, container]);
 }
 
+/** Tracks and toggles browser fullscreen for `container`. */
+function useFullscreen(container: RefObject<HTMLDivElement | null>) {
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setIsFullscreen(document.fullscreenElement === container.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, [container]);
+
+  const toggle = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    } else {
+      void container.current?.requestFullscreen().catch(() => {});
+    }
+  };
+
+  return { isFullscreen, toggle };
+}
+
 function PngExport({ scene }: { scene: Scene | undefined }) {
   const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useDismiss(root, open, () => setOpen(false));
   return (
-    <>
-      {open &&
-        PNG_SCALES.map(scale => (
-          <Button
-            key={scale}
-            title={`Export PNG at ${scale}x`}
-            disabled={!scene}
-            onClick={() => {
-              if (scene) void exportPng(scene, scale);
-              setOpen(false);
-            }}
-          >
-            {scale}x
-          </Button>
-        ))}
-      <Button title="Export PNG" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div ref={root} className="relative">
+      <Button title="Export PNG" aria-haspopup="true" aria-expanded={open} disabled={!scene} onClick={() => setOpen(!open)}>
         <Image size={16} /> PNG
       </Button>
-    </>
+      {open && (
+        <div className="absolute right-0 mt-1 flex min-w-full flex-col rounded border border-control-border bg-control p-1 shadow-lg">
+          {PNG_SCALES.map(scale => (
+            <Button
+              key={scale}
+              variant="item"
+              title={`Export PNG at ${scale}x`}
+              disabled={!scene}
+              onClick={() => {
+                if (scene) void exportPng(scene, scale);
+                setOpen(false);
+              }}
+            >
+              {scale}x
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
 interface ToolbarProps {
   scene: Scene | undefined;
   onFit: () => void;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
   theme: "light" | "dark";
   onToggleTheme: () => void;
 }
 
-function Toolbar({ scene, onFit, theme, onToggleTheme }: ToolbarProps) {
+function Toolbar({ scene, onFit, isFullscreen, onToggleFullscreen, theme, onToggleTheme }: ToolbarProps) {
   const { zoomIn, zoomOut } = useControls();
   return (
-    <div className="absolute top-3 right-3 z-10 flex gap-1">
+    <div className="absolute top-3 right-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-wrap justify-end gap-1">
       <Button title="Unlock all" disabled={!scene?.items.some(i => i.locked)} onClick={() => void commitCanvasEdit({ type: "UnpinAll" })}>
         <LockOpen size={16} /> Unlock all
       </Button>
@@ -127,6 +157,9 @@ function Toolbar({ scene, onFit, theme, onToggleTheme }: ToolbarProps) {
       <Button variant="icon" title="Zoom out" onClick={() => zoomOut()}>
         <Minus size={16} />
       </Button>
+      <Button variant="icon" title={isFullscreen ? "Exit fullscreen" : "Fullscreen"} onClick={onToggleFullscreen}>
+        {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+      </Button>
       <Button variant="icon" title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"} onClick={onToggleTheme}>
         {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
       </Button>
@@ -139,6 +172,7 @@ export function Canvas({ theme, onToggleTheme }: { theme: "light" | "dark"; onTo
   const container = useRef<HTMLDivElement>(null);
   const transform = useRef<ReactZoomPanPinchRef>(null);
   const scene = result?.scene;
+  const { isFullscreen, toggle: toggleFullscreen } = useFullscreen(container);
   const { drag, pressing, onItemPointerDown, onHandlePointerDown, pointerHandlers } = usePointerDrag(scene, () => transform.current?.instance.transformState.scale ?? 1);
 
   /** Returns false when there is nothing to fit or no room to fit it in. */
@@ -177,7 +211,14 @@ export function Canvas({ theme, onToggleTheme }: { theme: "light" | "dark"; onTo
         wheel={{ step: 0.1 }}
         doubleClick={{ disabled: true }}
       >
-        <Toolbar scene={scene} onFit={fit} theme={theme} onToggleTheme={onToggleTheme} />
+        <Toolbar
+          scene={scene}
+          onFit={fit}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={toggleFullscreen}
+          theme={theme}
+          onToggleTheme={onToggleTheme}
+        />
         <TransformComponent wrapperClass="!h-full !w-full" contentClass="relative">
           {shown && view && (
             <div ref={diagram} className="absolute" style={{ left: view.x, top: view.y }}>

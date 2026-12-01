@@ -1,13 +1,16 @@
 import { useSyncExternalStore } from "react";
 import { close, open, setActiveDocument, type OpenDocument } from "../editor/document";
 import { DocumentStore, type KeyValueStorage, type Workspace } from "./store";
+import { TUTORIAL, TUTORIAL_NAME } from "./tutorial";
 
 const SAMPLE = `abstract class *Shape* {
     + area(): number
 }
+
 class Circle {
     + radius: number
 }
+
 interface Drawable
 Circle --|> Shape
 Shape ..|> Drawable
@@ -48,4 +51,9 @@ export const documents = new DocumentStore({ storage: browserStorage(), workspac
 
 export function useDocuments() {
   return useSyncExternalStore(documents.subscribe, documents.getSnapshot);
+}
+
+/** Opens the built-in interactive tutorial document, or switches to it if already open. */
+export function openTutorial() {
+  documents.openOrSwitch(TUTORIAL_NAME, TUTORIAL);
 }

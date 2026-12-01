@@ -1,27 +1,9 @@
 import { Check, ChevronDown, Download, FolderOpen, Plus, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { activeDocument } from "../editor/document";
 import { Button } from "../ui/Button";
+import { useDismiss } from "../ui/useDismiss";
 import { documents, useDocuments } from "./documents";
-
-/** Calls `onDismiss` on a press outside `ref` or on Escape, while `enabled`. */
-function useDismiss(ref: RefObject<HTMLElement | null>, enabled: boolean, onDismiss: () => void) {
-  useEffect(() => {
-    if (!enabled) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !ref.current?.contains(event.target)) onDismiss();
-    };
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") onDismiss();
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [ref, enabled, onDismiss]);
-}
 
 /** Saves the active document's text as `<name>.trd` through a temporary blob URL. */
 function download(name: string) {

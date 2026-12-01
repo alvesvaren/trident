@@ -116,6 +116,20 @@ describe("naming", () => {
     expect(host.shown.at(-1)?.text).toBe("class B");
   });
 
+  it("opens a named document once and switches back to it afterwards", () => {
+    const { store, active, names, host } = setup();
+    const tutorialId = store.openOrSwitch("Tutorial", "class Intro");
+    expect(active().name).toBe("Tutorial");
+    expect(host.shown.at(-1)?.text).toBe("class Intro");
+
+    store.create();
+    expect(active().name).toBe("Untitled 2");
+
+    expect(store.openOrSwitch("Tutorial", "ignored")).toBe(tutorialId);
+    expect(active().id).toBe(tutorialId);
+    expect(names().filter(n => n === "Tutorial")).toHaveLength(1);
+  });
+
   it("renames, trimming, and refuses empty names", () => {
     const { store, active } = setup();
     const { id } = active();

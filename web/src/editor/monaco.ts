@@ -17,13 +17,44 @@ monaco.languages.setLanguageConfiguration(LANGUAGE_ID, {
   ],
 });
 
-// Only comments, strings and numbers live here. Keywords come from the language server.
+// Monarch rules power markdown code blocks (IntelliSense & hover) and the first paint before
+// semantic tokens arrive from the language server.
+const ARROWS = /<\|--|--\|>|<\|\.\.|\.\.\|>|<--|-->|<\.\.|\.\.>|\(--|--\)|\*--|--\*|o--|--o|---|\.\./;
 monaco.languages.setMonarchTokensProvider(LANGUAGE_ID, {
+  keywords: ["classDiagram", "group"],
+  types: ["class", "interface", "enum", "struct", "record", "trait", "object", "node", "rectangle", "circle", "diamond", "triangle"],
+  modifiers: ["abstract", "static", "sealed", "final", "weak", "identifying"],
   tokenizer: {
     root: [
       [/%%.*$/, "comment"],
       [/"[^"]*"/, "string"],
+      [/@[a-zA-Z_]\w*/, "macro"],
+      // Relation: `From --> To`
+      [
+        new RegExp(`([a-zA-Z_]\\w*)(\\s*)(${ARROWS.source})(\\s*)([a-zA-Z_]\\w*)`),
+        ["variable", "", "operator", "", "variable"],
+      ],
+      [ARROWS, "operator"],
+      // Declaration head: `class Order`, `group Model`
+      [
+        /\b(class|interface|enum|struct|record|trait|object|node|rectangle|circle|diamond|triangle)(\s+)([*~_]*[a-zA-Z_]\w*[*~_]*)/,
+        ["type", "", "variable"],
+      ],
+      [/\b(group)(\s+)([a-zA-Z_]\w*)/, ["keyword", "", "variable"]],
       [/-?\d+/, "number"],
+      // Member lines (`+ id: string`) stay plain so words like `node` inside a member are not coloured.
+      [/^[ \t]*[+\-#~][^%\n]*/, ""],
+      [
+        /[a-zA-Z_]\w*/,
+        {
+          cases: {
+            "@keywords": "keyword",
+            "@types": "type",
+            "@modifiers": "modifier",
+            "@default": "",
+          },
+        },
+      ],
     ],
   },
 });

@@ -38,7 +38,11 @@ pub fn edit(src: &str, op: &EditOp) -> Result<Vec<TextEdit>, EditError> {
     let index = LineIndex::new(src);
     let edits = match op {
         EditOp::SetRect { key, x, y, w, h } => {
-            class::edit::set_rect(src, &file, key, *x, *y, *w, *h).ok_or_else(|| EditError::UnknownKey(key.clone()))?
+            let natural = (w.is_some() || h.is_some())
+                .then(|| class::build::build(src, &file).diagram.node(key).map(class::measure::natural_size))
+                .flatten();
+            let rect = class::edit::RectEdit { x: *x, y: *y, w: *w, h: *h, natural };
+            class::edit::set_rect(src, &file, key, rect).ok_or_else(|| EditError::UnknownKey(key.clone()))?
         }
         EditOp::Unpin { key } => class::edit::unpin(src, &file, key).ok_or_else(|| EditError::UnknownKey(key.clone()))?,
         EditOp::UnpinAll => class::edit::unpin_all(src, &file),
@@ -62,8 +66,12 @@ pub fn format_on_type(src: &str, pos: Position, ch: &str) -> Vec<TextEdit> {
         "\n" if cursor > 0 => cursor - 1,
         _ => return Vec::new(),
     };
-    let first = class::format::block_start_line(src, last).unwrap_or(last);
     let index = LineIndex::new(src);
+    // Pressing Enter on an already blank line is intentional spacing, not a finished statement.
+    if ch == "\n" && src[index.line_start(last)..index.line_start(cursor)].trim().is_empty() {
+        return Vec::new();
+    }
+    let first = class::format::block_start_line(src, last).unwrap_or(last);
     line_diff(src, &class::format::format_text(src))
         .into_iter()
         .filter(|h| first <= h.lines.start && h.lines.end <= cursor)

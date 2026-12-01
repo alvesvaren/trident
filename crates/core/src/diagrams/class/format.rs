@@ -63,6 +63,7 @@ impl Output {
     fn close(&mut self, text: String) {
         self.pending_blank = false;
         self.push(text);
+        self.pending_blank = true;
     }
 
     /// Blank lines collapse to one, and never come first or right after `{`.
@@ -271,13 +272,22 @@ mod tests {
 
     #[test]
     fn a_comment_keeps_its_block() {
-        let src = "class A {\n    %% inside\n}\nclass B {\n} %% after\n";
+        let src = "class A {\n    %% inside\n}\n\nclass B {\n} %% after\n";
         assert_eq!(fmt(src), src);
     }
 
     #[test]
+    fn closed_blocks_are_followed_by_a_blank_line_except_before_another_brace_or_eof() {
+        assert_eq!(fmt("class A {\n    + x\n}\nclass B\n"), "class A {\n    + x\n}\n\nclass B\n");
+        assert_eq!(
+            fmt("group G {\n    class A {\n        + x\n    }\n    class B {\n        + y\n    }\n}\n"),
+            "group G {\n    class A {\n        + x\n    }\n\n    class B {\n        + y\n    }\n}\n"
+        );
+    }
+
+    #[test]
     fn lines_that_do_not_parse_are_left_alone() {
-        let src = "clas  B  \nclass A {\n      @pos 1  \n}\n    A -- >  B\nclass C extra\n";
+        let src = "clas  B  \nclass A {\n      @pos 1  \n}\n\n    A -- >  B\nclass C extra\n";
         assert_eq!(fmt(src), src);
     }
 
