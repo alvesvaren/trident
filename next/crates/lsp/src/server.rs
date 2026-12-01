@@ -4,14 +4,19 @@
 use std::collections::HashMap;
 
 use lsp_types::{
-    Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    DocumentFormattingParams, DocumentOnTypeFormattingOptions, DocumentOnTypeFormattingParams, InitializeResult, NumberOrString, OneOf, Position, PositionEncodingKind, PublishDiagnosticsParams, Range, ServerCapabilities,
+    CodeActionKind, CodeActionOptions, CodeActionProviderCapability, CompletionOptions, Diagnostic, DiagnosticSeverity,
+    DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams, DocumentFormattingParams,
+    DocumentOnTypeFormattingOptions, DocumentOnTypeFormattingParams, FoldingRangeProviderCapability, HoverProviderCapability,
+    InitializeResult, NumberOrString, OneOf, Position, PositionEncodingKind, PublishDiagnosticsParams, Range, RenameOptions,
+    SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensServerCapabilities, ServerCapabilities,
     ServerInfo, TextDocumentIdentifier, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri, WorkspaceEdit,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use trident_core::syntax::diagnostic::Severity;
 use trident_core::{EditOp, Pin, Scene, SceneOpts};
+
+use crate::language;
 
 /// Trident's own requests, for the canvas.
 pub mod methods {
@@ -49,7 +54,7 @@ pub struct CanvasEditParams {
 
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
-const REQUEST_FAILED: i64 = -32803;
+pub(crate) const REQUEST_FAILED: i64 = -32803;
 
 struct Document {
     text: String,
@@ -61,7 +66,7 @@ pub struct Server {
     documents: HashMap<Uri, Document>,
 }
 
-type Reply = Result<Value, (i64, String)>;
+pub(crate) type Reply = Result<Value, (i64, String)>;
 
 impl Server {
     pub fn new() -> Self {
@@ -120,7 +125,8 @@ impl Server {
                 let pos = trident_core::Position { line: at.position.line, character: at.position.character };
                 to_value(trident_core::format_on_type(&doc.text, pos, &p.ch).into_iter().map(text_edit).collect::<Vec<_>>())
             }
-            _ => Err((METHOD_NOT_FOUND, format!("unknown method {method}"))),
+            _ => language::request(method, params, &|uri| self.document(uri).map(|d| d.text.as_str()))
+                .unwrap_or_else(|| Err((METHOD_NOT_FOUND, format!("unknown method {method}")))),
         }
     }
 
@@ -167,17 +173,40 @@ fn initialize_result() -> InitializeResult {
                 first_trigger_character: "}".into(),
                 more_trigger_character: Some(vec!["\n".into()]),
             }),
+            hover_provider: Some(HoverProviderCapability::Simple(true)),
+            completion_provider: Some(CompletionOptions {
+                trigger_characters: Some(language::TRIGGER_CHARACTERS.map(String::from).to_vec()),
+                ..Default::default()
+            }),
+            definition_provider: Some(OneOf::Left(true)),
+            references_provider: Some(OneOf::Left(true)),
+            rename_provider: Some(OneOf::Right(RenameOptions {
+                prepare_provider: Some(true),
+                work_done_progress_options: Default::default(),
+            })),
+            document_symbol_provider: Some(OneOf::Left(true)),
+            folding_range_provider: Some(FoldingRangeProviderCapability::Simple(true)),
+            semantic_tokens_provider: Some(SemanticTokensServerCapabilities::SemanticTokensOptions(SemanticTokensOptions {
+                legend: language::semantic_legend(),
+                full: Some(SemanticTokensFullOptions::Bool(true)),
+                range: None,
+                work_done_progress_options: Default::default(),
+            })),
+            code_action_provider: Some(CodeActionProviderCapability::Options(CodeActionOptions {
+                code_action_kinds: Some(vec![CodeActionKind::QUICKFIX]),
+                ..Default::default()
+            })),
             ..Default::default()
         },
         server_info: Some(ServerInfo { name: "trident".into(), version: Some(env!("CARGO_PKG_VERSION").into()) }),
     }
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(params: Value) -> Result<T, (i64, String)> {
+pub(crate) fn parse<T: for<'de> Deserialize<'de>>(params: Value) -> Result<T, (i64, String)> {
     serde_json::from_value(params).map_err(|e| (INVALID_PARAMS, e.to_string()))
 }
 
-fn to_value(v: impl Serialize) -> Reply {
+pub(crate) fn to_value(v: impl Serialize) -> Reply {
     Ok(serde_json::to_value(v).expect("protocol types serialize"))
 }
 
@@ -189,16 +218,16 @@ fn publish(uri: Uri, diagnostics: Vec<Diagnostic>, version: Option<i32>) -> Valu
     })
 }
 
-fn range(r: trident_core::Range) -> Range {
+pub(crate) fn range(r: trident_core::Range) -> Range {
     let pos = |p: trident_core::Position| Position { line: p.line, character: p.character };
     Range { start: pos(r.start), end: pos(r.end) }
 }
 
-fn text_edit(e: trident_core::TextEdit) -> TextEdit {
+pub(crate) fn text_edit(e: trident_core::TextEdit) -> TextEdit {
     TextEdit { range: range(e.range), new_text: e.new_text }
 }
 
-fn diagnostic(d: trident_core::syntax::diagnostic::LocatedDiagnostic) -> Diagnostic {
+pub(crate) fn diagnostic(d: trident_core::syntax::diagnostic::LocatedDiagnostic) -> Diagnostic {
     let severity = match d.severity {
         Severity::Error => DiagnosticSeverity::ERROR,
         Severity::Warning => DiagnosticSeverity::WARNING,

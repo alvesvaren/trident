@@ -331,3 +331,80 @@ impl Algorithm {
         }
     }
 }
+
+pub const GROUP_DOC: Doc = Doc {
+    summary: "A group boxes related nodes together. Groups nest, and a name is optional. Use `@pos` inside to place it.",
+    example: "group Model {\n    class Order\n    class Customer\n}",
+};
+
+pub const HEADER_DOC: Doc = Doc {
+    summary: "Optional first line that marks the text as a class diagram. It is accepted and ignored.",
+    example: "classDiagram",
+};
+
+/// One `@name: value` directive and where it may be written.
+#[derive(Debug)]
+pub struct DirectiveDef {
+    pub name: &'static str,
+    pub doc: Doc,
+    /// The whole line as a snippet, `@` included.
+    pub snippet: &'static str,
+    pub in_node: bool,
+    pub in_group: bool,
+    pub at_top: bool,
+}
+
+pub const DIRECTIVES: &[DirectiveDef] = &[
+    DirectiveDef {
+        name: "pos",
+        doc: Doc {
+            summary: "Pins the item at a point, relative to its parent group. Dragging on the canvas writes this for you.",
+            example: "class A {\n    @pos: (40, 20)\n}",
+        },
+        snippet: "@pos: (${1:0}, ${2:0})",
+        in_node: true,
+        in_group: true,
+        at_top: false,
+    },
+    DirectiveDef {
+        name: "width",
+        doc: Doc { summary: "Sets the width of a node in pixels. The default fits the text.", example: "class A {\n    @width: 200\n}" },
+        snippet: "@width: ${1:200}",
+        in_node: true,
+        in_group: false,
+        at_top: false,
+    },
+    DirectiveDef {
+        name: "height",
+        doc: Doc { summary: "Sets the height of a node in pixels. The default fits the text.", example: "class A {\n    @height: 120\n}" },
+        snippet: "@height: ${1:120}",
+        in_node: true,
+        in_group: false,
+        at_top: false,
+    },
+    DirectiveDef {
+        name: "layout",
+        doc: Doc { summary: "Chooses the layout algorithm for the whole file. Write it at the top level.", example: "@layout: organic" },
+        snippet: "@layout: ${1|organic,grid|}",
+        in_node: false,
+        in_group: false,
+        at_top: true,
+    },
+];
+
+pub fn directive(name: &str) -> Option<&'static DirectiveDef> {
+    DIRECTIVES.iter().find(|d| d.name == name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layout_snippet_offers_every_algorithm() {
+        let snippet = directive("layout").unwrap().snippet;
+        for a in Algorithm::ALL {
+            assert!(snippet.contains(a.name()), "{snippet} lacks {}", a.name());
+        }
+    }
+}

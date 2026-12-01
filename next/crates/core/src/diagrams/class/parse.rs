@@ -274,18 +274,21 @@ fn split_opener(line: SourceLine<'_>) -> (&str, Opener) {
     (code, Opener::None)
 }
 
+/// The keyword a misspelt first word most likely meant.
+pub fn suggest_keyword(word: &str) -> Option<&'static str> {
+    let keywords = NodeKind::ALL.iter().map(|k| k.keyword()).chain(["group"]);
+    let close = keywords.map(|k| (edit_distance(word, k), k)).filter(|(d, _)| *d <= 2).min();
+    close.filter(|_| word.len() >= 3).map(|(_, k)| k)
+}
+
 /// The most helpful message for a line that is neither a declaration nor a relation.
 fn statement_error(line: SourceLine<'_>, toks: &[Token]) -> Diagnostic {
-    if let Some(first) = toks.first() {
-        let keywords = NodeKind::ALL.iter().map(|k| k.keyword()).chain(["group"]);
-        let close = keywords.map(|k| (edit_distance(first.text, k), k)).filter(|(d, _)| *d <= 2).min();
-        if let Some((_, keyword)) = close.filter(|_| first.text.len() >= 3) {
-            return Diagnostic::error(
-                first.span,
-                "unknown-keyword",
-                format!("Unknown keyword `{}`. Did you mean `{keyword}`?", first.text),
-            );
-        }
+    if let Some((first, keyword)) = toks.first().and_then(|t| Some((t, suggest_keyword(t.text)?))) {
+        return Diagnostic::error(
+            first.span,
+            "unknown-keyword",
+            format!("Unknown keyword `{}`. Did you mean `{keyword}`?", first.text),
+        );
     }
     if line.code.contains(['-', '.', '<', '>', '|', '*']) {
         return Diagnostic::error(
