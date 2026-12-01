@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "next-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "next/web", "exec", "vite"],
+      "port": 5174
+    }
+  ]
+}
