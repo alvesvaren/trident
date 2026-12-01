@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Diagnostic, Range, WorkspaceEdit } from "vscode-languageserver-protocol";
+import type { Diagnostic, Position, Range, WorkspaceEdit } from "vscode-languageserver-protocol";
 import { lsp } from "../lsp/client";
 import { LANGUAGE_ID, monaco } from "./monaco";
 
@@ -85,6 +85,25 @@ const SEVERITY: Record<number, monaco.MarkerSeverity> = {
 };
 
 export const toMonacoRange = (r: Range) => new monaco.Range(r.start.line + 1, r.start.character + 1, r.end.line + 1, r.end.character + 1);
+
+export const toLspPosition = (p: monaco.IPosition): Position => ({ line: p.lineNumber - 1, character: p.column - 1 });
+
+export const toLspRange = (r: monaco.IRange): Range => ({
+  start: toLspPosition({ lineNumber: r.startLineNumber, column: r.startColumn }),
+  end: toLspPosition({ lineNumber: r.endLineNumber, column: r.endColumn }),
+});
+
+/** A server edit in the shape Monaco's rename and code action providers return. */
+export function toMonacoWorkspaceEdit(edit: WorkspaceEdit): monaco.languages.WorkspaceEdit {
+  const edits = Object.entries(edit.changes ?? {}).flatMap(([uri, textEdits]) =>
+    textEdits.map(e => ({
+      resource: monaco.Uri.parse(uri),
+      textEdit: { range: toMonacoRange(e.range), text: e.newText },
+      versionId: undefined,
+    })),
+  );
+  return { edits };
+}
 
 function toMarker(d: Diagnostic): monaco.editor.IMarkerData {
   const range = toMonacoRange(d.range);

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 use trident_core::scene::{Head, Item, Line, Outline, Role, Run, Scene, TextRole, Tone, Underline};
 use trident_core::syntax::diagnostic::Severity;
-use trident_core::{EditOp, LineIndex, SceneOpts, TextEdit, analyze, edit, scene};
+use trident_core::{EditOp, LineIndex, SceneOpts, TextEdit, analyze, edit, rename_symbol, scene};
 
 const IMPL: &str = "new";
 
@@ -277,10 +277,18 @@ fn edits_produce_their_facts() {
     let mut failures = Vec::new();
     for path in files("edits", "json") {
         let case = read_json(&path);
-        let Some(op) = op_of(&case["op"]) else { continue };
         let src = fs::read_to_string(fixtures_dir().join(case["source"].as_str().unwrap())).unwrap();
-        let edited = match edit(&src, &op) {
+        let result = if case["op"]["type"] == "Rename" {
+            let name = |k: &str| case["op"][k].as_str().unwrap();
+            rename_symbol(&src, name("from"), name("to")).map_err(|e| e.to_string())
+        } else {
+            let Some(op) = op_of(&case["op"]) else { continue };
+            edit(&src, &op).map_err(|e| e.to_string())
+        };
+        let edited = match result {
             Ok(edits) => apply(&src, &edits),
+            // A refused edit leaves the source as it was, which is what such a fixture expects.
+            Err(_) if case["expect"]["sourceUnchanged"] == true => src.clone(),
             Err(e) => {
                 failures.push(format!("{}: {e}", path.display()));
                 continue;

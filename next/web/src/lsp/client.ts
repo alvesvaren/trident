@@ -1,4 +1,9 @@
-import type { PublishDiagnosticsParams, WorkspaceEdit } from "vscode-languageserver-protocol";
+import type {
+  InitializeResult,
+  PublishDiagnosticsParams,
+  ServerCapabilities,
+  WorkspaceEdit,
+} from "vscode-languageserver-protocol";
 import type { EditOp, Pin, Scene } from "../../wasm/trident";
 
 export interface SceneResult {
@@ -24,9 +29,16 @@ class LspClient {
   private readonly pending = new Map<number, Pending>();
   private readonly diagnosticsListeners = new Set<(params: PublishDiagnosticsParams) => void>();
 
+  /** What the server can do, known once it has answered `initialize`. */
+  readonly capabilities: Promise<ServerCapabilities>;
+
   constructor() {
     this.worker.onmessage = event => this.receive(event.data);
-    void this.request("initialize", { processId: null, rootUri: null, capabilities: {} });
+    this.capabilities = this.request<InitializeResult>("initialize", {
+      processId: null,
+      rootUri: null,
+      capabilities: {},
+    }).then(result => result.capabilities);
     this.notify("initialized", {});
   }
 

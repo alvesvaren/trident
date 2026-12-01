@@ -23,6 +23,14 @@ pub fn scene(src: &str, opts: &SceneOpts) -> Scene {
     class::scene(src, &opts.pins)
 }
 
+/// Editor intelligence over class content: hover, completion, navigation, rename, outline,
+/// semantic tokens and quick fixes.
+pub use class::ide::{
+    CodeAction, Completion, CompletionKind, Completions, DocumentSymbol, FoldKind, FoldingRange, Hover, RenameError, SymbolKind,
+    code_actions, complete, definition, document_symbols, folding_ranges, hover, legend as semantic_token_legend, prepare_rename,
+    references, rename, rename_symbol, semantic_tokens,
+};
+
 /// The text edits that perform a canvas action.
 pub fn edit(src: &str, op: &EditOp) -> Result<Vec<TextEdit>, EditError> {
     let (file, _) = class::parse::parse(src);
