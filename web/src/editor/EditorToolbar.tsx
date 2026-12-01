@@ -1,3 +1,5 @@
+import { BookOpen } from "lucide-react";
+import { openTutorial } from "../documents/documents";
 import { Button } from "../ui/Button";
 import { formatActiveDocument } from "./formatting";
 import { setAutoFormat, setVimMode, useAutoFormat, useVimMode } from "./settings";
@@ -38,9 +40,12 @@ function VimControl() {
 /** Actions on the text, shown under the editor. */
 export function EditorToolbar() {
   return (
-    <div className="flex items-center gap-2 border-t border-control-border px-2 py-1.5">
+    <div className="flex flex-wrap items-center gap-2 border-t border-control-border px-2 py-1.5">
       <FormatControl />
       <VimControl />
+      <Button onClick={openTutorial} title="Open interactive tutorial" className="ml-auto">
+        <BookOpen size={14} /> Tutorial
+      </Button>
     </div>
   );
 }

@@ -87,6 +87,23 @@ test.describe("canvas edits", () => {
     expect(resized.height).toBeGreaterThan(box.height + 20);
   });
 
+  test("dragging a side handle writes only that axis and leaves the other auto-sized", async ({ page }) => {
+    const app = driverFor(page);
+    await app.open();
+    await app.setSource(fixture("diagrams/positions-and-sizes.trd"));
+    const box = await app.nodeBox("Free");
+    const east = { x: box.x + box.width - 1, y: box.y + box.height / 2 };
+
+    await page.mouse.move(east.x, east.y);
+    await page.mouse.down();
+    await page.mouse.move(east.x + 70, east.y, { steps: 10 });
+    await page.mouse.up();
+
+    await expect.poll(() => app.source()).toMatch(/class Free\s*\{[^}]*@width: \d+/);
+    const block = (await app.source()).match(/class Free\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(block).not.toContain("@height");
+  });
+
   test("the lock icon unpins one node", async ({ page }) => {
     const app = driverFor(page);
     await app.open();
@@ -202,5 +219,33 @@ test.describe("export", () => {
     }
     expect(svg).not.toContain("resize-handles");
     expect(svg).not.toContain("var(--");
+  });
+
+  test("PNG export opens a dropdown below the button, and Fullscreen is available", async ({ page }) => {
+    const app = driverFor(page);
+    await app.open();
+    const pngButton = page.getByRole("button", { name: "Export PNG" });
+    await expect(page.getByRole("button", { name: "Fullscreen" })).toBeVisible();
+
+    const buttonBox = (await pngButton.boundingBox())!;
+    await pngButton.click();
+    const option = page.getByRole("button", { name: "Export PNG at 2x" });
+    await expect(option).toBeVisible();
+    const optionBox = (await option.boundingBox())!;
+    expect(optionBox.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height);
+
+    await page.keyboard.press("Escape");
+    await expect(option).toBeHidden();
+  });
+});
+
+test.describe("responsive layout", () => {
+  test("stacks preview above editor on mobile viewports", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const app = driverFor(page);
+    await app.open();
+    const diagramBox = (await page.locator("section[aria-label=Diagram]").boundingBox())!;
+    const editorBox = (await page.locator("main").boundingBox())!;
+    expect(diagramBox.y + diagramBox.height).toBeLessThanOrEqual(editorBox.y + 10);
   });
 });

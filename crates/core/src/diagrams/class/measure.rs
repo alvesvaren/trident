@@ -51,6 +51,11 @@ pub fn group_label(name: &str) -> TextLine {
     }
 }
 
+/// The auto-generated size of `node` from its text alone, ignoring any `@width`/`@height`.
+pub fn natural_size(node: &Node) -> Size {
+    if node.kind.is_shape() { shape(node).size } else { class(node).size }
+}
+
 pub fn measure(node: &Node) -> Measured {
     let mut m = if node.kind.is_shape() { shape(node) } else { class(node) };
     m.size = Size::new(node.width.unwrap_or(m.size.w), node.height.unwrap_or(m.size.h));
