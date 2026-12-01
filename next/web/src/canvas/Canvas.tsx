@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { TransformComponent, TransformWrapper, useControls, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import { Download, Image, LockOpen, Maximize, Minus, Moon, Plus, Sun } from "lucide-react";
 import type { Rect, Scene } from "../../wasm/trident";
@@ -52,14 +52,24 @@ function useKeepPanForBackground() {
   };
 }
 
-/** Calls `fit` once, when the first scene arrives, so the diagram starts in view. */
-function useFitOnFirstScene(scene: Scene | undefined, fit: () => void) {
+/**
+ * Fits the first scene into view once the canvas has a size. A canvas that starts hidden or
+ * still opening has none yet, so fitting waits for its first real size.
+ */
+function useFitOnFirstScene(scene: Scene | undefined, fit: () => boolean, container: RefObject<HTMLDivElement | null>) {
   const fitted = useRef(false);
   useEffect(() => {
-    if (!scene || fitted.current) return;
-    fitted.current = true;
-    fit();
-  }, [scene, fit]);
+    const element = container.current;
+    if (!scene || fitted.current || !element) return;
+    fitted.current = fit();
+    if (fitted.current) return;
+    const observer = new ResizeObserver(() => {
+      fitted.current = fit();
+      if (fitted.current) observer.disconnect();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [scene, fit, container]);
 }
 
 function PngExport({ scene }: { scene: Scene | undefined }) {
@@ -128,13 +138,16 @@ export function Canvas({ theme, onToggleTheme }: { theme: "light" | "dark"; onTo
   const scene = result?.scene;
   const { drag, pressing, onItemPointerDown, onHandlePointerDown, pointerHandlers } = usePointerDrag(scene, () => transform.current?.instance.transformState.scale ?? 1);
 
+  /** Returns false when there is nothing to fit or no room to fit it in. */
   const fit = () => {
-    if (!container.current || !scene) return;
-    const { x, y, scale } = fitTransform(container.current, scene.bounds);
+    const element = container.current;
+    if (!element || !scene || element.clientWidth === 0 || element.clientHeight === 0) return false;
+    const { x, y, scale } = fitTransform(element, scene.bounds);
     transform.current?.setTransform(x, y, scale, 0);
+    return true;
   };
 
-  useFitOnFirstScene(scene, fit);
+  useFitOnFirstScene(scene, fit, container);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (!(e.ctrlKey || e.metaKey)) return;
