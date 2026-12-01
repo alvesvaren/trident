@@ -8,7 +8,7 @@
 
 /* Every colour is a token. Components use the Tailwind utilities (bg-canvas) or, inside SVG,
    the CSS variables (var(--color-edge)). Dark is the default; light overrides it. */
-@theme {
+@theme static {
   --font-mono: "Fira Code VF", ui-monospace, monospace;
 
   --color-canvas: #171717;
