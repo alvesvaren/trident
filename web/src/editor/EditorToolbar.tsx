@@ -1,6 +1,6 @@
 import { Button } from "../ui/Button";
 import { formatActiveDocument } from "./formatting";
-import { setAutoFormat, useAutoFormat } from "./settings";
+import { setAutoFormat, setVimMode, useAutoFormat, useVimMode } from "./settings";
 
 /** Format now, or tick Auto to format statements as they are finished and after canvas edits. */
 function FormatControl() {
@@ -21,11 +21,26 @@ function FormatControl() {
   );
 }
 
+/** Toggle Vim keybindings in the editor. */
+function VimControl() {
+  const vimMode = useVimMode();
+  return (
+    <label
+      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded border border-control-border bg-control px-2.5 font-mono text-xs text-control-text hover:bg-control-hover"
+      title="Use Vim keybindings in the editor"
+    >
+      <input type="checkbox" className="accent-accent" checked={vimMode} onChange={e => setVimMode(e.target.checked)} />
+      Vim
+    </label>
+  );
+}
+
 /** Actions on the text, shown under the editor. */
 export function EditorToolbar() {
   return (
     <div className="flex items-center gap-2 border-t border-control-border px-2 py-1.5">
       <FormatControl />
+      <VimControl />
     </div>
   );
 }

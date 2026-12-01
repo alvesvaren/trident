@@ -5,7 +5,7 @@ test("with Auto on, a drag formats the file and keeps its comments", async ({ pa
   const app = driverFor(page);
   await app.open();
   await app.setSource(fixture("diagrams/comments.trd"));
-  await page.getByRole("checkbox").check();
+  await page.getByRole("checkbox", { name: "Auto" }).check();
 
   const from = center(await app.nodeBox("B"));
   await page.mouse.move(from.x, from.y);
