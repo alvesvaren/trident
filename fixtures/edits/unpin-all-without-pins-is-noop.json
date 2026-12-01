@@ -1,0 +1,9 @@
+{
+  "source": "diagrams/comments.trd",
+  "op": {
+    "type": "UnpinAll"
+  },
+  "expect": {
+    "sourceUnchanged": true
+  }
+}

@@ -15,69 +15,28 @@ env:
   NODE_VERSION: 24
 
 jobs:
-  core:
-    name: Rust core and fixtures
+  rust:
+    name: Rust tests and clippy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: trident-core
-      - name: Unit tests and fixture checks
-        working-directory: trident-core
-        run: cargo test --release
-
-  next:
-    name: Rewrite (next/)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: next
-    steps:
-      - uses: actions/checkout@v4
-      # The toolchain version and targets come from next/rust-toolchain.toml.
+      # Version, components and targets come from rust-toolchain.toml.
       - name: Install pinned toolchain
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: next
-      - name: Tests, fixtures and protocol
+      - name: Tests, fixtures, layout quality and protocol
         run: cargo test --workspace
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: wasm-pack@${{ env.WASM_PACK_VERSION }}
-      - uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-          cache-dependency-path: next/web/pnpm-lock.yaml
-      - name: Install web dependencies
-        working-directory: next/web
-        run: pnpm install --frozen-lockfile --ignore-workspace
-      - name: Build web (wasm, typecheck, bundle)
-        working-directory: next/web
-        run: pnpm build
-      - name: Lint web
-        working-directory: next/web
-        run: pnpm lint
 
-  e2e:
-    name: Build and end-to-end tests
+  web:
+    name: Web build, lint, unit and end-to-end tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
+      - name: Install pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: trident-core
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-pack@${{ env.WASM_PACK_VERSION }}
@@ -89,29 +48,35 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
           cache-dependency-path: |
-            pnpm-lock.yaml
-            next/e2e/pnpm-lock.yaml
-      - name: Install app dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Build app (wasm, typecheck, bundle)
+            web/pnpm-lock.yaml
+            e2e/pnpm-lock.yaml
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile --ignore-workspace
+      - name: Build (wasm, typecheck, bundle)
+        working-directory: web
         run: pnpm build
-      - name: Install e2e dependencies
-        working-directory: next/e2e
+      - name: Lint
+        working-directory: web
+        run: pnpm lint
+      - name: Unit tests
+        working-directory: web
+        run: pnpm test
+      - name: Install end-to-end dependencies
+        working-directory: e2e
         run: pnpm install --frozen-lockfile --ignore-workspace
       - name: Install Chromium
-        working-directory: next/e2e
+        working-directory: e2e
         run: pnpm exec playwright install --with-deps chromium
-      - name: Typecheck e2e suite
-        working-directory: next/e2e
+      - name: Typecheck end-to-end suite
+        working-directory: e2e
         run: pnpm exec tsc -p .
-      - name: Playwright against the current app
-        working-directory: next/e2e
-        env:
-          TRIDENT_TARGET: old
+      - name: End-to-end tests
+        working-directory: e2e
         run: pnpm exec playwright test
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: playwright-report
-          path: next/e2e/playwright-report
+          path: e2e/playwright-report
           retention-days: 7

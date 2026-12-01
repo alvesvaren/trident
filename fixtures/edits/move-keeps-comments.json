@@ -1,0 +1,27 @@
+{
+  "source": "diagrams/comments.trd",
+  "op": {
+    "type": "SetRect",
+    "key": "B",
+    "x": 300,
+    "y": 40
+  },
+  "expect": {
+    "nodes": [
+      {
+        "id": "B",
+        "locked": true,
+        "pos": {
+          "x": 300,
+          "y": 40
+        }
+      }
+    ],
+    "sourceContains": [
+      "%% trailing comment",
+      "%% trailing after a relation",
+      "%% comment inside a block",
+      "A-->B : uses"
+    ]
+  }
+}

@@ -4,44 +4,43 @@
 
 Trident is a domain specific language for creating diagrams. It is similar to mermaid but focused on UML diagrams for now, and is a bit simpler overall.
 
-This allows for the rendering and updating of diagrams in just a few milliseconds, and struggles way less with very complex diagrams.
-It also allows for manual positioning of nodes, which isn't possible for classDiagrams in mermaid.
+Diagrams render and update in a few milliseconds, even when they are large. Nodes can also be positioned by hand, which mermaid's class diagrams don't allow.
 
 Demo: https://trd.svaren.dev/
 
-The project is currently just a POC that I've used a lot of vibe-coding to build, so the code is pretty horrible. I plan to refactor it and make it more maintainable in the future, if I find the time.
-
 ## Features
 
-### Language Features
+### Language
 
-#### Node Types
+#### Node types
 - **Class types**: `class`, `interface`, `enum`, `struct`, `record`, `trait`, `object`
 - **Shape nodes**: `node`, `rectangle`, `circle`, `diamond`, `triangle`
 - Nodes can have optional display labels: `class MyClass "Display Name"`
-- Nodes can have bodies with fields and methods:
+- Nodes can have bodies with fields and methods. A line of dashes draws a separator.
   ```trd
   class Example {
       + publicField: string
       - privateField: number
+      ---
       + publicMethod(): ReturnType
   }
   ```
+- Nodes size themselves to fit their text. `@width` and `@height` override that.
 
 #### Modifiers
 - **Class modifiers**: `abstract`, `static`, `sealed`, `final`
-- **Visibility modifiers** (for class members): `public` (`+`), `private` (`-`), `protected` (`#`)
-- **ER modifiers**: `weak` and `identifying` draw the node with a double border (e.g. `weak rectangle Branch`, `identifying diamond At`)
+- **Visibility markers** (for class members): `+` public, `-` private, `#` protected
+- **ER modifiers**: `weak` and `identifying` draw the node with a double border (for example `weak rectangle Branch`, `identifying diamond At`)
 
 #### Text styling
 Node names, labels and class members support markdown-style markup:
-- `*text*` or `_text_` - italic (e.g. UML abstract)
-- `__text__` - underline (e.g. UML static)
-- `___text___` or `__*text*__` - both
-- `~~text~~` - dashed underline (e.g. ER partial keys)
-- `\*`, `\_`, `\~` - literal `*` / `_` / `~`
+- `*text*` or `_text_`: italic (for example UML abstract)
+- `__text__`: underline (for example UML static)
+- `___text___` or `__*text*__`: both
+- `~~text~~`: dashed underline (for example ER partial keys)
+- `\*`, `\_`, `\~`: a literal `*`, `_` or `~`
 
-Underscores inside words (`snake_case`) are left alone, and unmatched delimiters render as-is.
+Underscores inside words (`snake_case`) are left alone, and unmatched delimiters render as written.
 
 ```trd
 class *Shape* {
@@ -54,69 +53,112 @@ class __Config__ "Global __config__"
 The markup around a node name is not part of its identifier, so relations still use `Shape --> Config`.
 
 #### Groups
-- **Named groups**: `group Model { ... }` - creates a visual container with a label
-- **Anonymous groups**: `group { ... }` - creates a layout scope without visual container
-- Groups can be nested and support manual positioning
+- **Named groups**: `group Model { ... }` draws a labelled container.
+- **Anonymous groups**: `group { ... }` keeps nodes together without a label.
+- Groups can be nested and positioned by hand.
 
 #### Directives
-- **`@pos: (x, y)`** - Manually position a node or group (relative to parent)
-- **`@layout: organic`**, **`@layout: hierarchical`** or **`@layout: grid`** - Set the layout algorithm for the diagram
-- **`@width: value`** - Set custom width for a node
-- **`@height: value`** - Set custom height for a node
+- **`@pos: (x, y)`**: positions a node or group, relative to its parent.
+- **`@layout: organic`** or **`@layout: grid`**: chooses the layout for the whole file.
+- **`@width: value`** and **`@height: value`**: set a node's size.
 
-#### Relations (Arrows)
-Trident supports a comprehensive set of UML relation types:
+#### Relations
+- **`-->`**: association (solid arrow)
+- **`--)`**: short association (rounded arrow)
+- **`--|>`**: inheritance (hollow triangle)
+- **`..|>`**: realization (dashed, hollow triangle)
+- **`..>`**: dependency (dashed arrow)
+- **`*--`**: composition (filled diamond at the source)
+- **`o--`**: aggregation (hollow diamond at the source)
+- **`---`**: plain line
+- **`..`**: dashed line
 
-- **`-->`** - Association (solid arrow)
-- **`--)`** - Short association (rounded arrow)
-- **`--|>`** - Inheritance/extends (hollow triangle)
-- **`..|>`** - Implements/realizes (dashed with hollow triangle)
-- **`..>`** - Dependency (dashed arrow)
-- **`*--`** - Composition (filled diamond at source)
-- **`o--`** - Aggregation (hollow diamond at source)
-- **`---`** - Simple line (non-directional)
-- **`..`** - Dotted line (non-directional)
-
-All directional arrows support left variants (e.g., `<--`, `<|--`, `<|..`).
-
-Relations can include labels: `A --> B : label`
-
-Relations can be written with or without spaces: `A-->B` or `A --> B`
+Every directional arrow has a reversed form, such as `<--`, `<|--` or `--*`. Relations can have labels (`A --> B : label`) and can be written with or without spaces (`A-->B`).
 
 #### Comments
-- Line comments: `%% This is a comment`
+`%% This is a comment`, on its own line or after code.
 
-#### Layout Algorithms
-- **Organic** (default) - Stress-based layout that keeps connected nodes close, avoids crossing edges and edges running through nodes, and fans leaf nodes (such as ER attributes) out around the node they belong to. Deterministic; locked (`@pos`) nodes stay put and dragging one only nudges its neighbours
-- **Hierarchical** - Layered layout that places connected nodes in rows, respecting hierarchy
-- **Grid** - Simple left-to-right, top-to-bottom grid layout
+#### Layouts
+- **Organic** (default): keeps connected nodes close, avoids crossings and edges through nodes, and fans leaf nodes (such as ER attributes) out around their owner. Every edge keeps a visible length. The result is deterministic. Locked (`@pos`) nodes stay put, and while you drag one its neighbours follow.
+- **Grid**: rows and columns in declaration order.
 
-To compare layouts outside the browser: `cargo run --release --example layout_preview -- --unlock --layout organic --svg OUT_DIR FILE.trd` (in `trident-core/`) prints crossing/overlap counts and writes an SVG preview.
+### Editor
 
-### Editor Features
+- **Hover docs** for every keyword, arrow and directive, and for each node: you do not need to know Trident to read or write it.
+- **Completion** that fits the context, with docs and snippets.
+- **Diagnostics** with quick fixes, for example "did you mean `class`?" or "declare this node". A mistake never hides the rest of the diagram.
+- **Rename** (F2), go to definition, find references, outline and folding.
+- **Format**, plus an **Auto** checkbox that formats each statement as you finish it and formats canvas edits. Formatting never touches comments.
+- **Documents**: switch, rename, create, open `.trd` files and download them from the menu in the corner. Everything saves automatically.
 
-The web app includes a Monaco editor with:
-- **Syntax highlighting** - Color-coded keywords, types, modifiers, and operators
-- **Autocompletion** - Smart suggestions for keywords, node types, arrows, and defined symbols
-- **Symbol renaming** - Press F2 to rename symbols across the entire diagram
-- **Error messages** - Real-time parsing errors with line numbers
-- **Code folding** - Fold/unfold groups and node bodies
-- **Dark/Light themes** - Built-in theme support
+### Canvas
 
-### Technical Architecture
-
-- **Rust WASM core** - High-performance parsing and layout engine compiled to WebAssembly
-- **React frontend** - Modern web UI with zoom, pan, and interactive diagram editing
-- **Fast rendering** - Diagrams update in milliseconds, even with complex layouts
+- Drag nodes and groups to pin them, drag the handles to resize, and click the lock to unpin. **Unlock all** removes every `@pos`. Each action is one undo step, and comments and formatting elsewhere stay as written.
+- Zoom, pan (middle button anywhere, or left button on the background), fit, and light or dark theme.
+- Export SVG, or PNG at 1x, 2x or 5x.
 
 ## Developing
 
-Run `pnpm dev` after installing dependencies. This will start a deveserver that will automatically rebuild and update when the rust code or react code changes!
+You need Rust (the version in `rust-toolchain.toml`), `wasm-pack`, Node 24 and pnpm.
 
-You might need to run `cargo install cargo-watch wasm-pack` for the dev server to work.
+```sh
+cd web
+pnpm install --ignore-workspace
+pnpm dev
+```
 
+`pnpm dev` builds the language server to WASM once, then starts Vite on port 5174. After changing Rust code, run `pnpm wasm` in `web/` and reload the page.
 
-## Simple digram
+Checks:
+
+```sh
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cd web && pnpm lint && pnpm test && pnpm build
+cd e2e && pnpm install --ignore-workspace && pnpm exec playwright test
+```
+
+To compare layouts outside the browser, run `cargo run --release --example layout_preview -- --unlock` from the repository root. It prints crossings, overlaps, edge gaps and timings for every fixture. Add `--svg DIR` to write previews.
+
+## Architecture
+
+```
+crates/core   trident-core   the language as pure functions: source text in, data out
+crates/lsp    trident-lsp    a language server: documents by URI, LSP plus trident/scene and trident/canvasEdit
+web/                         React app: an LSP client with a canvas
+fixtures/                    acceptance corpus (see fixtures/README.md)
+e2e/                         Playwright tests of the app
+```
+
+Dependencies run one way: `web` talks to `trident-lsp`, which calls `trident-core`. The core knows nothing about LSP or WASM.
+
+- **`trident-core`** (`crates/core/src`)
+  - `lib.rs`: `analyze`, `scene`, `edit`, `format`, and the editor queries (hover, completion, rename and so on).
+  - `syntax/`: shared by every diagram kind. Lines and tokens, markup, positions (`LineIndex` converts to editor positions), diagnostics, line diffs.
+  - `diagrams/class/`: class content. `vocab.rs` is every keyword, arrow and layout with its docs. `parse.rs` builds a lossless tree (`cst.rs`). `build.rs` resolves it into `model.rs` and a symbol table. `measure.rs`, `layout/` and `route.rs` produce the scene. `edit.rs` and `format.rs` return minimal text edits. `ide/` answers the editor.
+  - `scene.rs`: the generic drawing the canvas renders. `api.rs`: the public inputs and outputs.
+- **`trident-lsp`** (`crates/lsp/src`): `server.rs` turns JSON-RPC messages into core calls, with no transport. `language.rs` holds the editor requests. `worker.rs` runs it in a browser Web Worker. A stdio binary for VS Code would be one more small file.
+- **`web/src`**: `lsp/` (worker and client), `editor/` (Monaco models are the only copy of each document's text, plus providers and formatting), `canvas/` (scene store, SVG views, drag and resize, export), `documents/` (the document list and its menu), `ui/` (shared components and theme).
+
+TypeScript types for everything that crosses the worker boundary are generated from Rust by tsify into `web/wasm/trident.d.ts`.
+
+### Where a new variant goes
+
+| To add | Change |
+|---|---|
+| An arrow (existing head) | one entry in `diagrams/class/vocab.rs` |
+| An arrow head | `scene.rs` `Head`, its length in `layout/organic/mod.rs`, a marker in `web/src/canvas/markers.tsx` |
+| A shape keyword | `vocab.rs` (`NodeKind`, outline, docs), its outline in `geometry.rs`, and sizing in `measure.rs` |
+| A layout algorithm | a file in `diagrams/class/layout/` and one `Algorithm` variant in `vocab.rs` |
+| A text markup style | `syntax/markup.rs`, `Run` in `scene.rs`, `web/src/canvas/TextRuns.tsx` |
+| A diagram kind, such as `sequence Name { … }` | a module in `diagrams/<kind>/` and one keyword-dispatch entry. No frontend change while it fits `Scene`. |
+| An editor feature | a function in `diagrams/class/ide/`, a handler in `crates/lsp/src/language.rs`, a provider in `web/src/editor/language.ts` |
+
+Exhaustive `match` in Rust and `satisfies Record<…>` in TypeScript make the compilers point at every place a new variant must be handled.
+
+## Examples
+
+### Simple diagram
 ```trd
 A --> B
 
@@ -126,11 +168,9 @@ C --* D
 C --- B
 ```
 
-## Example of a diagram more complex diagram
+### A larger diagram
 
 ```trd
-@layout: hierarchical
-
 %% Manually positioned class
 class ThisIsAClass {
     @pos: (50, 50)
@@ -154,14 +194,9 @@ group Model {
         Blue
     }
 
-    %% Simple class declarations
     class A
     class B
-
-    %% Abstract class
     abstract class BaseClass
-
-    %% Interface
     interface IExample
 
     %% Relations with different arrow types
@@ -173,17 +208,11 @@ group Model {
     E *-- Component
     E o-- Container
 }
-node Component {
-    @pos: (-125, 384)
-}
-node Container {
-    @pos: (-125, 494)
-}
+node Component
+node Container
 ```
 
-### More Examples
-
-**Grid Layout:**
+### Grid layout
 ```trd
 @layout: grid
 
@@ -195,7 +224,7 @@ A --> B
 B --> C
 ```
 
-**Shape Nodes:**
+### Shape nodes
 ```trd
 rectangle Start
 circle Process
@@ -207,14 +236,14 @@ Process --> Decision
 Decision --> End
 ```
 
-**Nested Groups:**
+### Nested groups
 ```trd
 group Outer {
     group Inner {
         class Nested
     }
     class OuterClass
-    
+
     OuterClass --> Nested
 }
 ```

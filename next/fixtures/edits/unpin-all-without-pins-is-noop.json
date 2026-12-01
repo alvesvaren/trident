@@ -1,6 +1,0 @@
-{
-  "source": "diagrams/comments.trd",
-  "op": { "type": "UnpinAll" },
-  "expect": { "sourceUnchanged": true },
-  "skip": { "old": "every edit re-emits the whole file and drops trailing and in-block comments" }
-}
