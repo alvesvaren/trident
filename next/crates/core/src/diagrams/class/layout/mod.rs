@@ -47,7 +47,10 @@ struct IPt {
 
 impl IPt {
     fn round(p: Pt) -> Self {
-        Self { x: p.x.round() as i32, y: p.y.round() as i32 }
+        Self {
+            x: p.x.round() as i32,
+            y: p.y.round() as i32,
+        }
     }
 
     fn to_pt(self) -> Pt {
@@ -71,7 +74,12 @@ struct IRect {
 
 impl IRect {
     fn at(origin: IPt, size: ISize) -> Self {
-        Self { x: origin.x, y: origin.y, w: size.w, h: size.h }
+        Self {
+            x: origin.x,
+            y: origin.y,
+            w: size.w,
+            h: size.h,
+        }
     }
 
     fn right(&self) -> i32 {
@@ -84,15 +92,29 @@ impl IRect {
 
     fn union(&self, o: &IRect) -> IRect {
         let (x, y) = (self.x.min(o.x), self.y.min(o.y));
-        IRect { x, y, w: self.right().max(o.right()) - x, h: self.bottom().max(o.bottom()) - y }
+        IRect {
+            x,
+            y,
+            w: self.right().max(o.right()) - x,
+            h: self.bottom().max(o.bottom()) - y,
+        }
     }
 
     fn inflate(&self, by: i32) -> IRect {
-        IRect { x: self.x - by, y: self.y - by, w: self.w + 2 * by, h: self.h + 2 * by }
+        IRect {
+            x: self.x - by,
+            y: self.y - by,
+            w: self.w + 2 * by,
+            h: self.h + 2 * by,
+        }
     }
 
     fn translate(&self, by: IPt) -> IRect {
-        IRect { x: self.x + by.x, y: self.y + by.y, ..*self }
+        IRect {
+            x: self.x + by.x,
+            y: self.y + by.y,
+            ..*self
+        }
     }
 
     fn to_rect(self) -> Rect {
@@ -110,14 +132,29 @@ struct Ctx<'a> {
 
 impl<'a> Ctx<'a> {
     fn new(diagram: &'a Diagram, sizes: &'a [Size]) -> Self {
-        let node_sizes = sizes.iter().map(|s| ISize { w: s.w.ceil() as i32, h: s.h.ceil() as i32 }).collect();
-        Self { diagram, sizes, node_sizes }
+        let node_sizes = sizes
+            .iter()
+            .map(|s| ISize {
+                w: s.w.ceil() as i32,
+                h: s.h.ceil() as i32,
+            })
+            .collect();
+        Self {
+            diagram,
+            sizes,
+            node_sizes,
+        }
     }
 
     /// The direct children of `gid`: nodes first, then groups, each in declaration order.
     fn children(&self, gid: GroupId) -> Vec<Item> {
         let group = &self.diagram.groups[gid.0];
-        group.children_nodes.iter().map(|&n| Item::Node(n)).chain(group.children_groups.iter().map(|&g| Item::Group(g))).collect()
+        group
+            .children_nodes
+            .iter()
+            .map(|&n| Item::Node(n))
+            .chain(group.children_groups.iter().map(|&g| Item::Group(g)))
+            .collect()
     }
 
     /// The `pos` an item was given, relative to its parent group.
@@ -220,18 +257,28 @@ fn to_world(ctx: &Ctx, local: &Local) -> Placed {
             None => IPt::default(),
             Some(parent) => {
                 let (p, l) = (group_origin[parent.0], local.group_pos[gid.0]);
-                IPt { x: p.x + l.x, y: p.y + l.y }
+                IPt {
+                    x: p.x + l.x,
+                    y: p.y + l.y,
+                }
             }
         };
         group_origin[gid.0] = origin;
         group_world[gid.0] = local.group_bounds[gid.0].translate(origin).to_rect();
         for &nid in &diagram.groups[gid.0].children_nodes {
             let at = local.node_pos[nid.0];
-            let top_left = IPt { x: origin.x + at.x, y: origin.y + at.y };
+            let top_left = IPt {
+                x: origin.x + at.x,
+                y: origin.y + at.y,
+            };
             node_world[nid.0] = Rect::at(top_left.to_pt(), ctx.sizes[nid.0]);
         }
     }
-    Placed { node_world, group_world, group_origin: group_origin.into_iter().map(IPt::to_pt).collect() }
+    Placed {
+        node_world,
+        group_world,
+        group_origin: group_origin.into_iter().map(IPt::to_pt).collect(),
+    }
 }
 
 /// Children before parents, in declaration order.

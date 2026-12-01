@@ -13,7 +13,10 @@ fn no_overlaps(rects: &[Rect]) {
 fn contains_with_padding(outer: &Rect, inner: &Rect) {
     let pad = GROUP_PADDING as f64;
     assert!(
-        outer.x <= inner.x - pad && outer.y <= inner.y - pad && outer.right() >= inner.right() + pad && outer.bottom() >= inner.bottom() + pad,
+        outer.x <= inner.x - pad
+            && outer.y <= inner.y - pad
+            && outer.right() >= inner.right() + pad
+            && outer.bottom() >= inner.bottom() + pad,
         "{outer:?} does not hold {inner:?} with padding"
     );
 }
@@ -64,7 +67,10 @@ fn group_bounds_hold_children_with_padding() {
         for n in [x, y] {
             contains_with_padding(&placed.group_world[group.0], &placed.node_world[n.0]);
         }
-        contains_with_padding(&placed.group_world[root.0], &placed.group_world[group.0].inflate(-(GROUP_PADDING as f64)));
+        contains_with_padding(
+            &placed.group_world[root.0],
+            &placed.group_world[group.0].inflate(-(GROUP_PADDING as f64)),
+        );
     }
 }
 
@@ -80,7 +86,10 @@ fn locked_node_lands_at_group_origin_plus_pos() {
         b.node(root, "Other", 100.0, 50.0);
         let (diagram, sizes) = b.build();
         let placed = layout(&diagram, &sizes);
-        assert_eq!(placed.node_world[fixed.0], Rect::new(340.0, 230.0, 120.0, 60.0));
+        assert_eq!(
+            placed.node_world[fixed.0],
+            Rect::new(340.0, 230.0, 120.0, 60.0)
+        );
     }
 }
 
@@ -97,7 +106,10 @@ fn nested_groups_contain_each_other() {
         let (diagram, sizes) = b.build();
         let placed = layout(&diagram, &sizes);
         contains_with_padding(&placed.group_world[inner.0], &placed.node_world[deep.0]);
-        contains_with_padding(&placed.group_world[outer.0], &placed.group_world[inner.0].inflate(-(GROUP_PADDING as f64)));
+        contains_with_padding(
+            &placed.group_world[outer.0],
+            &placed.group_world[inner.0].inflate(-(GROUP_PADDING as f64)),
+        );
         contains_with_padding(&placed.group_world[outer.0], &placed.node_world[beside.0]);
         assert_eq!(placed.group_world[empty.0].size(), Size::new(200.0, 120.0));
         no_overlaps(&[placed.group_world[outer.0], placed.group_world[empty.0]]);

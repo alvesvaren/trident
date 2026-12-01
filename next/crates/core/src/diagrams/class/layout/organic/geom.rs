@@ -73,7 +73,12 @@ pub fn segment_hits_box(p: V2, q: V2, c: V2, half: V2) -> bool {
     // Liang–Barsky clipping.
     let d = q - p;
     let (mut t0, mut t1) = (0.0f64, 1.0f64);
-    for (pp, qq) in [(-d.x, p.x - x0), (d.x, x1 - p.x), (-d.y, p.y - y0), (d.y, y1 - p.y)] {
+    for (pp, qq) in [
+        (-d.x, p.x - x0),
+        (d.x, x1 - p.x),
+        (-d.y, p.y - y0),
+        (d.y, y1 - p.y),
+    ] {
         if pp == 0.0 {
             if qq < 0.0 {
                 return false;
@@ -92,13 +97,24 @@ pub fn segment_hits_box(p: V2, q: V2, c: V2, half: V2) -> bool {
 
 /// Overlap of two centered boxes along each axis (positive on both axes means they overlap).
 pub fn box_overlap(c1: V2, h1: V2, c2: V2, h2: V2) -> V2 {
-    V2::new(h1.x + h2.x - (c1.x - c2.x).abs(), h1.y + h2.y - (c1.y - c2.y).abs())
+    V2::new(
+        h1.x + h2.x - (c1.x - c2.x).abs(),
+        h1.y + h2.y - (c1.y - c2.y).abs(),
+    )
 }
 
 /// Distance from a box's center to its border along the unit direction `u`.
 pub fn ray_exit(half: V2, u: V2) -> f64 {
-    let tx = if u.x.abs() > 1e-9 { half.x / u.x.abs() } else { f64::INFINITY };
-    let ty = if u.y.abs() > 1e-9 { half.y / u.y.abs() } else { f64::INFINITY };
+    let tx = if u.x.abs() > 1e-9 {
+        half.x / u.x.abs()
+    } else {
+        f64::INFINITY
+    };
+    let ty = if u.y.abs() > 1e-9 {
+        half.y / u.y.abs()
+    } else {
+        f64::INFINITY
+    };
     tx.min(ty)
 }
 
@@ -110,7 +126,12 @@ mod tests {
     fn crossing_segments() {
         let (a, b) = (V2::new(0.0, 0.0), V2::new(10.0, 10.0));
         assert!(segments_cross(a, b, V2::new(0.0, 10.0), V2::new(10.0, 0.0)));
-        assert!(!segments_cross(a, b, V2::new(20.0, 0.0), V2::new(30.0, 10.0)));
+        assert!(!segments_cross(
+            a,
+            b,
+            V2::new(20.0, 0.0),
+            V2::new(30.0, 10.0)
+        ));
         // Sharing an endpoint is not a crossing.
         assert!(!segments_cross(a, b, b, V2::new(20.0, 0.0)));
     }
@@ -118,7 +139,17 @@ mod tests {
     #[test]
     fn segment_through_box() {
         let half = V2::new(5.0, 5.0);
-        assert!(segment_hits_box(V2::new(-20.0, 0.0), V2::new(20.0, 0.0), V2::new(0.0, 0.0), half));
-        assert!(!segment_hits_box(V2::new(-20.0, 10.0), V2::new(20.0, 10.0), V2::new(0.0, 0.0), half));
+        assert!(segment_hits_box(
+            V2::new(-20.0, 0.0),
+            V2::new(20.0, 0.0),
+            V2::new(0.0, 0.0),
+            half
+        ));
+        assert!(!segment_hits_box(
+            V2::new(-20.0, 10.0),
+            V2::new(20.0, 10.0),
+            V2::new(0.0, 0.0),
+            half
+        ));
     }
 }

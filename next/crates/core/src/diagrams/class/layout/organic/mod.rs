@@ -19,8 +19,13 @@ mod geom;
 
 use std::collections::HashMap;
 
-use super::{Ctx, GAP, GROUP_PADDING, IPt, Item, Local, layout_nested_local, pre_order_groups, to_world};
-use crate::diagrams::class::model::{GroupId, NodeId};
+use super::{
+    Ctx, GAP, GROUP_PADDING, IPt, Item, Local, layout_nested_local, pre_order_groups, to_world,
+};
+use crate::diagrams::class::measure::edge_label_size;
+use crate::diagrams::class::model::{Edge, GroupId, NodeId};
+use crate::scene::Head;
+use crate::syntax::markup::{parse_inline, plain_text};
 use engine::{Input, Params};
 use geom::V2;
 
@@ -30,6 +35,32 @@ pub(super) fn layout(ctx: &Ctx) -> Local {
         mirror_groups(ctx, &mut local);
     }
     local
+}
+
+/// The visible line an edge needs between two boxes, besides its arrowheads and label.
+const STEM: f64 = 24.0;
+
+/// Extra length so that rounding positions to whole pixels, and the engine settling within
+/// half a pixel of its target, never leave an edge below its clearance.
+const ROUNDING: f64 = 1.5;
+
+/// How much of an edge an arrowhead covers.
+fn head_length(head: Head) -> f64 {
+    match head {
+        Head::None => 0.0,
+        Head::Arrow | Head::RoundedArrow => 8.0,
+        Head::Triangle => 12.0,
+        Head::DiamondFilled | Head::DiamondEmpty => 13.0,
+    }
+}
+
+/// The border to border length an edge needs: its heads, a stem to see, and its label.
+fn clearance(edge: &Edge) -> f64 {
+    let (start, end) = edge.arrow.heads();
+    let label = edge.label.as_deref().map_or(0.0, |text| {
+        edge_label_size(&plain_text(&parse_inline(text))).0
+    });
+    head_length(start) + head_length(end) + STEM + label + ROUNDING
 }
 
 /// One crossing is worth this much extra edge length.
@@ -45,7 +76,11 @@ fn mirror_groups(ctx: &Ctx, local: &mut Local) {
         if gid == diagram.root || locked || items.len() < 2 {
             continue;
         }
-        let inside: Vec<bool> = diagram.nodes.iter().map(|n| is_within(ctx, n.group, gid)).collect();
+        let inside: Vec<bool> = diagram
+            .nodes
+            .iter()
+            .map(|n| is_within(ctx, n.group, gid))
+            .collect();
 
         let original = local.clone();
         let mut best = (edge_cost(ctx, local, &inside), (false, false));
@@ -86,8 +121,16 @@ fn mirror_children(ctx: &Ctx, local: &mut Local, gid: GroupId, (flip_x, flip_y):
             Item::Group(g) => (local.group_pos[g.0], ctx.footprint(local, item)),
         };
         let mirrored = IPt {
-            x: if flip_x { 2 * b.x + b.w - (p.x + f.x) - f.w - f.x } else { p.x },
-            y: if flip_y { 2 * b.y + b.h - (p.y + f.y) - f.h - f.y } else { p.y },
+            x: if flip_x {
+                2 * b.x + b.w - (p.x + f.x) - f.w - f.x
+            } else {
+                p.x
+            },
+            y: if flip_y {
+                2 * b.y + b.h - (p.y + f.y) - f.h - f.y
+            } else {
+                p.y
+            },
         };
         local.set_pos(item, mirrored);
     }
@@ -100,7 +143,12 @@ fn edge_cost(ctx: &Ctx, local: &Local, inside: &[bool]) -> f64 {
         let c = world.node_world[n.0].center();
         V2::new(c.x, c.y)
     };
-    let segments: Vec<(NodeId, NodeId, V2, V2)> = ctx.diagram.edges.iter().map(|e| (e.from, e.to, center(e.from), center(e.to))).collect();
+    let segments: Vec<(NodeId, NodeId, V2, V2)> = ctx
+        .diagram
+        .edges
+        .iter()
+        .map(|e| (e.from, e.to, center(e.from), center(e.to)))
+        .collect();
     let mut cost = 0.0;
     for (i, &(a, b, pa, pb)) in segments.iter().enumerate() {
         if inside[a.0] != inside[b.0] {
@@ -139,7 +187,10 @@ fn place_children(ctx: &Ctx, gid: GroupId, local: &mut Local) {
         .iter()
         .map(|&item| {
             let b = ctx.footprint(local, item);
-            Footprint { offset: V2::new(b.x as f64, b.y as f64), size: V2::new(b.w as f64, b.h as f64) }
+            Footprint {
+                offset: V2::new(b.x as f64, b.y as f64),
+                size: V2::new(b.w as f64, b.h as f64),
+            }
         })
         .collect();
     let locked: Vec<Option<IPt>> = items.iter().map(|&item| ctx.locked(item)).collect();
@@ -172,19 +223,33 @@ fn place_children(ctx: &Ctx, gid: GroupId, local: &mut Local) {
     };
 
     let mut edges = Vec::new();
+    let mut clearances = Vec::new();
     let mut downward = Vec::new();
     for edge in &diagram.edges {
-        let (Some(a), Some(b)) = (lift(edge.from), lift(edge.to)) else { continue };
+        let (Some(a), Some(b)) = (lift(edge.from), lift(edge.to)) else {
+            continue;
+        };
         if a == b {
             continue;
         }
         edges.push((a, b));
+        clearances.push(clearance(edge));
         downward.extend(parent_child(edge.arrow.parent_is_target(), a, b));
     }
 
     let sizes: Vec<(f64, f64)> = footprints.iter().map(|f| (f.size.x, f.size.y)).collect();
-    let params = Params { gap: GAP as f64 * 0.75, ..Params::default() };
-    let input = Input { sizes: &sizes, fixed: &fixed, edges: &edges, downward: &downward, initial: None };
+    let params = Params {
+        gap: GAP as f64 * 0.75,
+        ..Params::default()
+    };
+    let input = Input {
+        sizes: &sizes,
+        fixed: &fixed,
+        edges: &edges,
+        clearance: &clearances,
+        downward: &downward,
+        initial: None,
+    };
 
     if fixed.iter().all(Option::is_some) {
         for (&item, pos) in items.iter().zip(&locked) {
@@ -196,25 +261,43 @@ fn place_children(ctx: &Ctx, gid: GroupId, local: &mut Local) {
     // The layout this group gets with nothing locked, starting at the group's padding
     // like the other layouts.
     let unlocked_fixed = vec![None; items.len()];
-    let mut unlocked = engine::layout(&Input { fixed: &unlocked_fixed, ..input }, &params);
-    let min = unlocked.iter().zip(&footprints).fold(V2::new(f64::INFINITY, f64::INFINITY), |m, (c, f)| {
-        let top_left = *c - f.size * 0.5;
-        V2::new(m.x.min(top_left.x), m.y.min(top_left.y))
-    });
+    let mut unlocked = engine::layout(
+        &Input {
+            fixed: &unlocked_fixed,
+            ..input
+        },
+        &params,
+    );
+    let min = unlocked.iter().zip(&footprints).fold(
+        V2::new(f64::INFINITY, f64::INFINITY),
+        |m, (c, f)| {
+            let top_left = *c - f.size * 0.5;
+            V2::new(m.x.min(top_left.x), m.y.min(top_left.y))
+        },
+    );
     let shift = V2::new(GROUP_PADDING as f64, GROUP_PADDING as f64) - min;
     unlocked.iter_mut().for_each(|c| *c = *c + shift);
 
     // With locked boxes, the others start from where they'd be unlocked: dragging one
     // box (which locks it) then only nudges its surroundings instead of reshuffling.
     let centers = if fixed.iter().any(Option::is_some) {
-        engine::layout(&Input { initial: Some(&unlocked), ..input }, &params)
+        engine::layout(
+            &Input {
+                initial: Some(&unlocked),
+                ..input
+            },
+            &params,
+        )
     } else {
         unlocked
     };
 
     for (i, &item) in items.iter().enumerate() {
         let top_left = centers[i] - footprints[i].size * 0.5 - footprints[i].offset;
-        let pos = locked[i].unwrap_or(IPt { x: top_left.x.round() as i32, y: top_left.y.round() as i32 });
+        let pos = locked[i].unwrap_or(IPt {
+            x: top_left.x.round() as i32,
+            y: top_left.y.round() as i32,
+        });
         local.set_pos(item, pos);
     }
 }
@@ -302,7 +385,11 @@ mod tests {
 
     #[test]
     fn inheritance_edges_point_from_parent_to_child() {
-        let arrow = |token| crate::diagrams::class::vocab::arrow_from_token(token).unwrap().parent_is_target();
+        let arrow = |token| {
+            crate::diagrams::class::vocab::arrow_from_token(token)
+                .unwrap()
+                .parent_is_target()
+        };
         // `0 --|> 1` and `1 <|-- 0` both make item 1 the parent of item 0.
         assert_eq!(parent_child(arrow("--|>"), 0, 1), Some((1, 0)));
         assert_eq!(parent_child(arrow("<|--"), 1, 0), Some((1, 0)));

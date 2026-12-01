@@ -5,21 +5,24 @@
 //!    helper classes, ...) are peeled off as *satellites* of that anchor node.
 //!    The anchor reserves a halo of space for them.
 //! 2. Each connected component of the remaining *core* is laid out with stress
-//!    majorization: graph distances (scaled by box sizes) become geometric distances.
+//!    majorization: graph distances become geometric distances. An edge's ideal length is
+//!    its visible clearance plus whatever the two boxes occupy along the edge, so the
+//!    targets are recomputed from the current directions as the layout settles.
 //!    It starts from classical MDS, so it is deterministic and needs no randomness.
 //! 3. Crossings and edges running through boxes are removed with local moves
 //!    (re-placing a node around its neighbours, or swapping two nodes), followed by
 //!    stress polishing that is not allowed to bring the crossings back.
 //! 4. Satellites are fanned out into the widest free angular gaps around their anchor.
-//! 5. Components are packed into rows, and any remaining box overlaps are pushed apart.
+//! 5. Components are packed into rows, then boxes that overlap or sit closer than their
+//!    edge's clearance are pushed apart.
 //!
 //! Fixed (locked) boxes never move; the free boxes are laid out around them.
 
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BTreeMap, BinaryHeap};
 use std::f64::consts::{PI, TAU};
 
-use super::geom::{box_overlap, ray_exit, segment_hits_box, segments_cross, V2};
+use super::geom::{V2, box_overlap, ray_exit, segment_hits_box, segments_cross};
 
 pub struct Input<'a> {
     /// Width and height of every box.
@@ -28,6 +31,9 @@ pub struct Input<'a> {
     pub fixed: &'a [Option<V2>],
     /// Undirected connections between boxes (duplicates and self loops are fine).
     pub edges: &'a [(usize, usize)],
+    /// For every edge, the visible length it needs between the two box borders, measured
+    /// along the line between the centres: arrowheads, a stem and the label.
+    pub clearance: &'a [f64],
     /// `(upper, lower)` pairs that should preferably point downward (inheritance).
     pub downward: &'a [(usize, usize)],
     /// Where the free boxes would be if nothing were fixed. Used as the starting point
@@ -37,19 +43,18 @@ pub struct Input<'a> {
 
 #[derive(Debug, Clone)]
 pub struct Params {
-    /// Minimum clearance between any two boxes.
+    /// Minimum distance between any two boxes.
     pub gap: f64,
-    /// Clearance added to the sum of radii to get the ideal edge length.
-    pub edge_gap: f64,
-    /// Clearance between an anchor and its satellites.
-    pub satellite_gap: f64,
     /// Spacing between packed components.
     pub component_gap: f64,
 }
 
 impl Default for Params {
     fn default() -> Self {
-        Self { gap: 16.0, edge_gap: 44.0, satellite_gap: 22.0, component_gap: 60.0 }
+        Self {
+            gap: 16.0,
+            component_gap: 60.0,
+        }
     }
 }
 
@@ -65,6 +70,15 @@ const MIN_ANGLE: f64 = PI / 7.0;
 /// How strongly boxes stick to their unlocked position when something is locked,
 /// relative to the pull of all other boxes together.
 const TETHER: f64 = 0.4;
+/// Stress iterations between recomputing the ideal distances from the current directions.
+const REFRESH_EVERY: usize = 16;
+/// Shortfalls and overlaps smaller than this are left alone, so the relaxation settles.
+const RELAX_TOLERANCE: f64 = 0.5;
+/// Rounds the final relaxation spends pushing boxes apart.
+const RELAX_ROUNDS: usize = 300;
+/// How far a satellite may sit beyond its clearance, as multiples of it, when the nearest
+/// spot is taken.
+const SATELLITE_STRETCH: [f64; 3] = [1.0, 1.5, 2.5];
 /// Moves that improve the energy less than this aren't worth disturbing the layout for.
 const MIN_GAIN: f64 = 0.05;
 /// Components bigger than this only get one starting shape.
@@ -102,7 +116,10 @@ impl Conflicts {
     }
 
     fn cost(&self) -> f64 {
-        CROSS_COST * self.cross as f64 + THROUGH_COST * self.through as f64 + NEAR_COST * self.near as f64 + OVERLAP_COST * self.overlap
+        CROSS_COST * self.cross as f64
+            + THROUGH_COST * self.through as f64
+            + NEAR_COST * self.near as f64
+            + OVERLAP_COST * self.overlap
     }
 }
 
@@ -127,12 +144,16 @@ struct Engine<'a> {
     fixed: Vec<Option<V2>>,
     nbrs: Vec<Vec<usize>>,
     edges: Vec<(usize, usize)>,
+    /// Clearance of every neighbour in `nbrs`, in the same order.
+    nbr_clearance: Vec<Vec<f64>>,
     downward: Vec<(usize, usize)>,
     /// For satellites: the node they hang off.
     anchor: Vec<Option<usize>>,
     satellites: Vec<Vec<usize>>,
-    /// Radius used for spacing core nodes, including room for satellites.
-    radius: Vec<f64>,
+    /// Radius of the box itself, between its inscribed and circumscribed circle.
+    own_radius: Vec<f64>,
+    /// Extra room around a node for its satellites and for edges to keep apart.
+    halo: Vec<f64>,
     pos: Vec<V2>,
 
     // The "scene" conflicts are counted against: which nodes and edges exist right now.
@@ -168,19 +189,44 @@ impl Distances {
 impl<'a> Engine<'a> {
     fn new(input: &Input, p: &'a Params) -> Self {
         let n = input.sizes.len();
-        let half: Vec<V2> = input.sizes.iter().map(|&(w, h)| V2::new(w / 2.0, h / 2.0)).collect();
+        let half: Vec<V2> = input
+            .sizes
+            .iter()
+            .map(|&(w, h)| V2::new(w / 2.0, h / 2.0))
+            .collect();
 
-        let mut nbrs = vec![Vec::new(); n];
-        for &(a, b) in input.edges {
-            if a != b && a < n && b < n && !nbrs[a].contains(&b) {
-                nbrs[a].push(b);
-                nbrs[b].push(a);
+        // Parallel edges between two boxes share the largest clearance among them.
+        let mut clearance: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+        for (&(a, b), &c) in input.edges.iter().zip(input.clearance) {
+            if a != b && a < n && b < n {
+                let entry = clearance.entry((a.min(b), a.max(b))).or_insert(0.0);
+                *entry = entry.max(c);
             }
+        }
+        let mut nbrs = vec![Vec::new(); n];
+        for &(a, b) in clearance.keys() {
+            nbrs[a].push(b);
+            nbrs[b].push(a);
         }
         for list in &mut nbrs {
             list.sort_unstable();
         }
-        let edges: Vec<(usize, usize)> = (0..n).flat_map(|a| nbrs[a].iter().filter(move |&&b| a < b).map(move |&b| (a, b))).collect();
+        let nbr_clearance: Vec<Vec<f64>> = (0..n)
+            .map(|a| {
+                nbrs[a]
+                    .iter()
+                    .map(|&b| clearance[&(a.min(b), a.max(b))])
+                    .collect()
+            })
+            .collect();
+        let edges: Vec<(usize, usize)> = (0..n)
+            .flat_map(|a| {
+                nbrs[a]
+                    .iter()
+                    .filter(move |&&b| a < b)
+                    .map(move |&b| (a, b))
+            })
+            .collect();
 
         let anchor: Vec<Option<usize>> = (0..n)
             .map(|i| match nbrs[i].as_slice() {
@@ -195,18 +241,26 @@ impl<'a> Engine<'a> {
             }
         }
 
-        let radius = (0..n)
+        let own_radius: Vec<f64> = (0..n)
             .map(|i| {
                 // Between the inscribed and circumscribed circle: shapes rarely fill their box.
-                let own = 0.5 * (half[i].len() + half[i].x.max(half[i].y));
+                0.5 * (half[i].len() + half[i].x.max(half[i].y))
+            })
+            .collect();
+        let halo = (0..n)
+            .map(|i| {
                 // Busy nodes need room around them to keep their edges apart.
-                let own = own + 6.0 * nbrs[i].len().saturating_sub(3) as f64;
+                let busy = 6.0 * nbrs[i].len().saturating_sub(3) as f64;
                 let sats = &satellites[i];
                 if sats.is_empty() {
-                    return own;
+                    return busy;
                 }
                 let sat_r = sats.iter().map(|&s| half[s].len()).fold(0.0, f64::max);
-                own + (2.0 * sat_r + p.satellite_gap) * (0.12 + 0.05 * sats.len().min(5) as f64)
+                let sat_clearance = sats
+                    .iter()
+                    .map(|&s| nbr_clearance[i][nbrs[i].binary_search(&s).unwrap()])
+                    .fold(0.0, f64::max);
+                busy + (2.0 * sat_r + sat_clearance) * (0.12 + 0.05 * sats.len().min(5) as f64)
             })
             .collect();
 
@@ -217,10 +271,12 @@ impl<'a> Engine<'a> {
             fixed: input.fixed.to_vec(),
             nbrs,
             edges,
+            nbr_clearance,
             downward: input.downward.to_vec(),
             anchor,
             satellites,
-            radius,
+            own_radius,
+            halo,
             pos: input.fixed.iter().map(|f| f.unwrap_or_default()).collect(),
             active: vec![false; n],
             scene_edges: Vec::new(),
@@ -251,7 +307,10 @@ impl<'a> Engine<'a> {
         let full: Vec<Vec<usize>> = components
             .iter()
             .map(|core| {
-                let mut all: Vec<usize> = core.iter().flat_map(|&c| std::iter::once(c).chain(self.satellites[c].iter().copied())).collect();
+                let mut all: Vec<usize> = core
+                    .iter()
+                    .flat_map(|&c| std::iter::once(c).chain(self.satellites[c].iter().copied()))
+                    .collect();
                 all.sort_unstable();
                 all
             })
@@ -259,7 +318,7 @@ impl<'a> Engine<'a> {
         if !has_initial {
             self.pack(&full);
         }
-        self.remove_overlaps();
+        self.relax();
     }
 
     /// Connected components of the core graph, each sorted, in order of their first node.
@@ -299,7 +358,7 @@ impl<'a> Engine<'a> {
             return; // Either fixed already, or placed at the origin and packed later.
         }
 
-        let dist = self.ideal_distances(core);
+        let mut dist = self.ideal_distances(core, false);
         self.set_scene(core);
         if has_fixed {
             // Start from where the boxes already are (the unlocked layout, when known) or
@@ -307,14 +366,18 @@ impl<'a> Engine<'a> {
             // the boxes where they were.
             let current: Vec<V2> = core.iter().map(|&v| self.pos[v]).collect();
             self.tether = self.initial.clone();
-            self.stress(core, &dist, 300, false);
-            let kept = (self.tangle(core), core.iter().map(|&v| self.pos[v]).collect::<Vec<_>>());
+            self.stress(core, &mut dist, 300, false);
+            let kept = (
+                self.tangle(core),
+                core.iter().map(|&v| self.pos[v]).collect::<Vec<_>>(),
+            );
             for (&v, &p) in core.iter().zip(&current) {
                 self.pos[v] = p;
             }
             let tether = self.tether.take();
+            // The tethered start usually wins, so this one gets a shorter run.
             self.init_around_fixed(core, &dist);
-            self.stress(core, &dist, 300, false);
+            self.stress(core, &mut dist, 100, false);
             if self.tangle(core) >= kept.0 {
                 for (&v, &p) in core.iter().zip(&kept.1) {
                     self.pos[v] = p;
@@ -334,7 +397,7 @@ impl<'a> Engine<'a> {
                 for (&v, &p) in core.iter().zip(&start) {
                     self.pos[v] = p;
                 }
-                self.stress(core, &dist, 80, false);
+                self.stress(core, &mut dist, 80, false);
                 let tangle = self.tangle(core);
                 if best.as_ref().is_none_or(|(t, _)| tangle < *t) {
                     best = Some((tangle, core.iter().map(|&v| self.pos[v]).collect()));
@@ -343,13 +406,14 @@ impl<'a> Engine<'a> {
             for (&v, &p) in core.iter().zip(&best.unwrap().1) {
                 self.pos[v] = p;
             }
-            self.stress(core, &dist, 220, false);
+            self.stress(core, &mut dist, 220, false);
             self.orient(core);
+            dist = self.ideal_distances(core, true);
         }
 
         for _ in 0..3 {
             let improved = self.untangle(core, &dist);
-            self.stress(core, &dist, 30, true);
+            self.stress(core, &mut dist, 30, true);
             if !improved {
                 break;
             }
@@ -357,14 +421,32 @@ impl<'a> Engine<'a> {
         self.tether = None;
     }
 
-    /// All-pairs shortest paths where an edge is as long as its endpoints need to be apart.
-    fn ideal_distances(&self, core: &[usize]) -> Distances {
+    /// How far box `i` reaches from its centre. Along `dir` when the direction is known,
+    /// else as far as a circle that stands in for the box, plus room for its surroundings.
+    fn reach(&self, i: usize, dir: Option<V2>) -> f64 {
+        dir.map_or(self.own_radius[i], |u| ray_exit(self.half[i], u)) + self.halo[i]
+    }
+
+    /// The direction from `a` to `b` in the current layout, when `aware`.
+    fn direction(&self, a: usize, b: usize, aware: bool) -> Option<V2> {
+        let delta = self.pos[b] - self.pos[a];
+        (aware && delta.len() > 1e-9).then(|| delta * (1.0 / delta.len()))
+    }
+
+    /// All-pairs shortest paths where an edge is as long as its endpoints need to be apart:
+    /// both boxes' reach plus the edge's clearance. With `aware`, the reach is measured along
+    /// the edge as currently placed, so a wide box stacked above another needs little height.
+    fn ideal_distances(&self, core: &[usize], aware: bool) -> Distances {
         let m = core.len();
         let mut local = vec![usize::MAX; self.n];
         for (li, &v) in core.iter().enumerate() {
             local[v] = li;
         }
-        let edge_len = |a: usize, b: usize| self.radius[a] + self.radius[b] + self.p.edge_gap;
+        let edge_len = |a: usize, k: usize| {
+            let b = self.nbrs[a][k];
+            let dir = self.direction(a, b, aware);
+            self.reach(a, dir) + self.reach(b, dir) + self.nbr_clearance[a][k]
+        };
 
         let mut d = vec![f64::INFINITY; m * m];
         for (si, &s) in core.iter().enumerate() {
@@ -377,11 +459,11 @@ impl<'a> Engine<'a> {
                 if dv > row[local[v]] {
                     continue;
                 }
-                for &u in &self.nbrs[v] {
+                for (k, &u) in self.nbrs[v].iter().enumerate() {
                     if local[u] == usize::MAX {
                         continue;
                     }
-                    let du = dv + edge_len(v, u);
+                    let du = dv + edge_len(v, k);
                     if du < row[local[u]] {
                         row[local[u]] = du;
                         heap.push((Reverse(du.to_bits()), u));
@@ -393,12 +475,16 @@ impl<'a> Engine<'a> {
         for i in 0..m {
             for j in 0..m {
                 if i != j {
-                    let min = self.radius[core[i]] + self.radius[core[j]] + self.p.gap;
+                    let dir = self.direction(core[i], core[j], aware);
+                    let min = self.reach(core[i], dir) + self.reach(core[j], dir) + self.p.gap;
                     d[i * m + j] = d[i * m + j].max(min);
                 }
             }
         }
-        let w = d.iter().map(|d| if *d > 0.0 { 1.0 / (d * d) } else { 0.0 }).collect();
+        let w = d
+            .iter()
+            .map(|d| if *d > 0.0 { 1.0 / (d * d) } else { 0.0 })
+            .collect();
         Distances { local, m, d, w }
     }
 
@@ -412,7 +498,9 @@ impl<'a> Engine<'a> {
                 b[i * m + j] = dist.d[i * m + j].powi(2);
             }
         }
-        let row_mean: Vec<f64> = (0..m).map(|i| b[i * m..(i + 1) * m].iter().sum::<f64>() / m as f64).collect();
+        let row_mean: Vec<f64> = (0..m)
+            .map(|i| b[i * m..(i + 1) * m].iter().sum::<f64>() / m as f64)
+            .collect();
         let total_mean = row_mean.iter().sum::<f64>() / m as f64;
         for i in 0..m {
             for j in 0..m {
@@ -420,7 +508,11 @@ impl<'a> Engine<'a> {
             }
         }
 
-        let mul = |v: &[f64]| -> Vec<f64> { (0..m).map(|i| (0..m).map(|j| b[i * m + j] * v[j]).sum()).collect() };
+        let mul = |v: &[f64]| -> Vec<f64> {
+            (0..m)
+                .map(|i| (0..m).map(|j| b[i * m + j] * v[j]).sum())
+                .collect()
+        };
         let normalize = |v: &mut Vec<f64>| {
             let len = v.iter().map(|x| x * x).sum::<f64>().sqrt().max(1e-12);
             v.iter_mut().for_each(|x| *x /= len);
@@ -428,7 +520,9 @@ impl<'a> Engine<'a> {
         // Power iteration, deflated against the eigenvectors found so far.
         let mut eigen: Vec<(Vec<f64>, f64)> = Vec::new();
         for seed in [37, 53, 71] {
-            let mut v: Vec<f64> = (0..m).map(|i| ((i * seed + 11) % 97) as f64 / 97.0 - 0.5).collect();
+            let mut v: Vec<f64> = (0..m)
+                .map(|i| ((i * seed + 11) % 97) as f64 / 97.0 - 0.5)
+                .collect();
             normalize(&mut v);
             for _ in 0..120 {
                 let mut next = mul(&v);
@@ -439,7 +533,12 @@ impl<'a> Engine<'a> {
                 normalize(&mut next);
                 v = next;
             }
-            let lambda = v.iter().zip(&mul(&v)).map(|(a, b)| a * b).sum::<f64>().max(0.0);
+            let lambda = v
+                .iter()
+                .zip(&mul(&v))
+                .map(|(a, b)| a * b)
+                .sum::<f64>()
+                .max(0.0);
             eigen.push((v, lambda.sqrt()));
         }
 
@@ -461,7 +560,16 @@ impl<'a> Engine<'a> {
             );
         }
         if starts.is_empty() {
-            starts.push((0..m).map(|i| V2::new(eigen[0].0[i] * eigen[0].1, (((i * 7919) % 31) as f64 / 31.0 - 0.5) * 1e-3 * scale)).collect());
+            starts.push(
+                (0..m)
+                    .map(|i| {
+                        V2::new(
+                            eigen[0].0[i] * eigen[0].1,
+                            (((i * 7919) % 31) as f64 / 31.0 - 0.5) * 1e-3 * scale,
+                        )
+                    })
+                    .collect(),
+            );
         }
         starts
     }
@@ -473,11 +581,27 @@ impl<'a> Engine<'a> {
         let golden = PI * (3.0 - 5f64.sqrt());
         let mut k = 0usize;
         while !remaining.is_empty() {
-            let ready: Vec<usize> = remaining.iter().copied().filter(|&v| self.nbrs[v].iter().any(|&u| placed[u] && dist.local[u] != usize::MAX)).collect();
+            let ready: Vec<usize> = remaining
+                .iter()
+                .copied()
+                .filter(|&v| {
+                    self.nbrs[v]
+                        .iter()
+                        .any(|&u| placed[u] && dist.local[u] != usize::MAX)
+                })
+                .collect();
             for &v in &ready {
-                let around: Vec<usize> = self.nbrs[v].iter().copied().filter(|&u| placed[u] && dist.local[u] != usize::MAX).collect();
-                let center = around.iter().fold(V2::default(), |acc, &u| acc + self.pos[u]) * (1.0 / around.len() as f64);
-                let reach = around.iter().map(|&u| dist.get(u, v)).sum::<f64>() / around.len() as f64;
+                let around: Vec<usize> = self.nbrs[v]
+                    .iter()
+                    .copied()
+                    .filter(|&u| placed[u] && dist.local[u] != usize::MAX)
+                    .collect();
+                let center = around
+                    .iter()
+                    .fold(V2::default(), |acc, &u| acc + self.pos[u])
+                    * (1.0 / around.len() as f64);
+                let reach =
+                    around.iter().map(|&u| dist.get(u, v)).sum::<f64>() / around.len() as f64;
                 k += 1;
                 self.pos[v] = center + V2::from_angle(golden * k as f64) * reach;
             }
@@ -490,9 +614,12 @@ impl<'a> Engine<'a> {
 
     /// Localized stress majorization (Gauss–Seidel). With `guarded`, a node's update is
     /// rejected when it would add crossings or run edges through boxes.
-    fn stress(&mut self, core: &[usize], dist: &Distances, iterations: usize, guarded: bool) {
+    fn stress(&mut self, core: &[usize], dist: &mut Distances, iterations: usize, guarded: bool) {
         let scale = dist.d.iter().cloned().fold(0.0, f64::max).max(1.0);
-        for _ in 0..iterations {
+        for iteration in 0..iterations {
+            if iteration % REFRESH_EVERY == 0 {
+                *dist = self.ideal_distances(core, true);
+            }
             let mut moved = 0.0;
             for &v in core {
                 if !self.is_free(v) {
@@ -507,7 +634,11 @@ impl<'a> Engine<'a> {
                     let (d, w) = (dist.get(v, u), dist.weight(v, u));
                     let delta = pv - self.pos[u];
                     let len = delta.len();
-                    let dir = if len > 1e-9 { delta * (1.0 / len) } else { V2::from_angle((v * 31 + u) as f64) };
+                    let dir = if len > 1e-9 {
+                        delta * (1.0 / len)
+                    } else {
+                        V2::from_angle((v * 31 + u) as f64)
+                    };
                     num = num + (self.pos[u] + dir * d) * w;
                     den += w;
                 }
@@ -531,7 +662,7 @@ impl<'a> Engine<'a> {
                 }
                 moved += (target - pv).len();
             }
-            if moved / (core.len() as f64) < 1e-4 * scale {
+            if moved / (core.len() as f64) < 3e-4 * scale {
                 break;
             }
         }
@@ -541,7 +672,10 @@ impl<'a> Engine<'a> {
     /// earlier-declared nodes end up top-left.
     fn orient(&mut self, nodes: &[usize]) {
         let count = nodes.len() as f64;
-        let centroid = nodes.iter().fold(V2::default(), |acc, &v| acc + self.pos[v]) * (1.0 / count);
+        let centroid = nodes
+            .iter()
+            .fold(V2::default(), |acc, &v| acc + self.pos[v])
+            * (1.0 / count);
         let (mut cxx, mut cyy, mut cxy) = (0.0, 0.0, 0.0);
         for &v in nodes {
             let d = self.pos[v] - centroid;
@@ -557,10 +691,27 @@ impl<'a> Engine<'a> {
         }
 
         let in_comp = |v: usize| nodes.binary_search(&v).is_ok();
-        let down: f64 = self.downward.iter().filter(|(a, b)| in_comp(*a) && in_comp(*b)).map(|&(a, b)| self.pos[b].y - self.pos[a].y).sum();
-        let order_x: f64 = nodes.iter().enumerate().map(|(rank, &v)| (rank as f64 - count / 2.0) * self.pos[v].x).sum();
-        let order_y: f64 = nodes.iter().enumerate().map(|(rank, &v)| (rank as f64 - count / 2.0) * self.pos[v].y).sum();
-        let flip_y = if down.abs() > 1e-6 { down < 0.0 } else { order_y < 0.0 };
+        let down: f64 = self
+            .downward
+            .iter()
+            .filter(|(a, b)| in_comp(*a) && in_comp(*b))
+            .map(|&(a, b)| self.pos[b].y - self.pos[a].y)
+            .sum();
+        let order_x: f64 = nodes
+            .iter()
+            .enumerate()
+            .map(|(rank, &v)| (rank as f64 - count / 2.0) * self.pos[v].x)
+            .sum();
+        let order_y: f64 = nodes
+            .iter()
+            .enumerate()
+            .map(|(rank, &v)| (rank as f64 - count / 2.0) * self.pos[v].y)
+            .sum();
+        let flip_y = if down.abs() > 1e-6 {
+            down < 0.0
+        } else {
+            order_y < 0.0
+        };
         let flip_x = order_x < 0.0;
         for &v in nodes {
             if flip_x {
@@ -582,7 +733,12 @@ impl<'a> Engine<'a> {
         for &v in nodes {
             self.active[v] = true;
         }
-        self.scene_edges = self.edges.iter().copied().filter(|&(a, b)| self.active[a] && self.active[b]).collect();
+        self.scene_edges = self
+            .edges
+            .iter()
+            .copied()
+            .filter(|&(a, b)| self.active[a] && self.active[b])
+            .collect();
         self.rebuild_incident();
     }
 
@@ -606,7 +762,11 @@ impl<'a> Engine<'a> {
 
     /// Crossings plus edges through boxes, over the whole scene.
     fn tangle(&self, nodes: &[usize]) -> usize {
-        self.scene_edge_crossings() + nodes.iter().map(|&v| self.conflicts(v).through).sum::<usize>()
+        self.scene_edge_crossings()
+            + nodes
+                .iter()
+                .map(|&v| self.conflicts(v).through)
+                .sum::<usize>()
     }
 
     /// Total number of crossings among the scene's edges.
@@ -615,7 +775,12 @@ impl<'a> Engine<'a> {
         let mut count = 0;
         for (i, &(a, b)) in edges.iter().enumerate() {
             for &(c, d) in &edges[i + 1..] {
-                if a != c && a != d && b != c && b != d && segments_cross(self.pos[a], self.pos[b], self.pos[c], self.pos[d]) {
+                if a != c
+                    && a != d
+                    && b != c
+                    && b != d
+                    && segments_cross(self.pos[a], self.pos[b], self.pos[c], self.pos[d])
+                {
                     count += 1;
                 }
             }
@@ -663,9 +828,16 @@ impl<'a> Engine<'a> {
         let pad = V2::new(self.p.gap / 2.0, self.p.gap / 2.0);
         for k in 0..self.n {
             if k != v && self.active[k] {
-                let o = box_overlap(self.pos[v], self.half[v] + pad, self.pos[k], self.half[k] + pad);
+                let o = box_overlap(
+                    self.pos[v],
+                    self.half[v] + pad,
+                    self.pos[k],
+                    self.half[k] + pad,
+                );
                 if o.x > 0.0 && o.y > 0.0 {
-                    let smaller = (self.half[v].x * self.half[v].y).min(self.half[k].x * self.half[k].y).max(1.0);
+                    let smaller = (self.half[v].x * self.half[v].y)
+                        .min(self.half[k].x * self.half[k].y)
+                        .max(1.0);
                     c.overlap += 1.0 + (o.x * o.y / (4.0 * smaller)).min(1.0);
                 }
             }
@@ -679,14 +851,21 @@ impl<'a> Engine<'a> {
         let squeeze = |diff: f64| {
             let diff = diff.abs().rem_euclid(TAU);
             let diff = diff.min(TAU - diff);
-            if diff < MIN_ANGLE { (1.0 - diff / MIN_ANGLE).powi(2) } else { 0.0 }
+            if diff < MIN_ANGLE {
+                (1.0 - diff / MIN_ANGLE).powi(2)
+            } else {
+                0.0
+            }
         };
         let other = |ei: usize, at: usize| {
             let (a, b) = self.scene_edges[ei];
             if a == at { b } else { a }
         };
         let mut penalty = 0.0;
-        let at_v: Vec<f64> = self.incident[v].iter().map(|&ei| (self.pos[other(ei, v)] - self.pos[v]).angle()).collect();
+        let at_v: Vec<f64> = self.incident[v]
+            .iter()
+            .map(|&ei| (self.pos[other(ei, v)] - self.pos[v]).angle())
+            .collect();
         for i in 0..at_v.len() {
             for j in i + 1..at_v.len() {
                 penalty += squeeze(at_v[i] - at_v[j]);
@@ -719,7 +898,9 @@ impl<'a> Engine<'a> {
 
     fn energy(&mut self, v: usize, dist: &Distances, core: &[usize]) -> f64 {
         self.evaluations += 1;
-        self.stress_of(v, dist, core) + self.conflicts(v).cost() + ANGLE_COST * self.angle_penalty(v)
+        self.stress_of(v, dist, core)
+            + self.conflicts(v).cost()
+            + ANGLE_COST * self.angle_penalty(v)
     }
 
     // ------------------------------------------------------------------
@@ -779,10 +960,25 @@ impl<'a> Engine<'a> {
 
     /// Un-settle everything that `moved` (now or before) could affect: its neighbours'
     /// nodes and whatever lies within reach of the `spots` it moved between.
-    fn wake_around(&self, spots: &[V2], moved: usize, core: &[usize], dist: &Distances, settled: &mut [bool]) {
-        let reach = self.nbrs[moved].iter().filter(|&&u| dist.local[u] != usize::MAX).map(|&u| dist.get(moved, u)).fold(0.0, f64::max) * 1.5;
+    fn wake_around(
+        &self,
+        spots: &[V2],
+        moved: usize,
+        core: &[usize],
+        dist: &Distances,
+        settled: &mut [bool],
+    ) {
+        let reach = self.nbrs[moved]
+            .iter()
+            .filter(|&&u| dist.local[u] != usize::MAX)
+            .map(|&u| dist.get(moved, u))
+            .fold(0.0, f64::max)
+            * 1.5;
         for &k in core {
-            if settled[k] && (self.nbrs[moved].contains(&k) || spots.iter().any(|&p| (self.pos[k] - p).len() < reach)) {
+            if settled[k]
+                && (self.nbrs[moved].contains(&k)
+                    || spots.iter().any(|&p| (self.pos[k] - p).len() < reach))
+            {
                 settled[k] = false;
             }
         }
@@ -802,14 +998,25 @@ impl<'a> Engine<'a> {
     }
 
     fn candidates(&self, v: usize, dist: &Distances) -> Vec<V2> {
-        let around: Vec<usize> = self.nbrs[v].iter().copied().filter(|&u| dist.local[u] != usize::MAX).collect();
+        let around: Vec<usize> = self.nbrs[v]
+            .iter()
+            .copied()
+            .filter(|&u| dist.local[u] != usize::MAX)
+            .collect();
         if around.is_empty() {
             return Vec::new();
         }
         let mut out = Vec::new();
-        let center = around.iter().fold(V2::default(), |acc, &u| acc + self.pos[u]) * (1.0 / around.len() as f64);
+        let center = around
+            .iter()
+            .fold(V2::default(), |acc, &u| acc + self.pos[u])
+            * (1.0 / around.len() as f64);
         let reach = around.iter().map(|&u| dist.get(u, v)).sum::<f64>() / around.len() as f64;
-        let radii: &[f64] = if around.len() == 1 { &[1.0] } else { &[0.35, 0.8, 1.4] };
+        let radii: &[f64] = if around.len() == 1 {
+            &[1.0]
+        } else {
+            &[0.35, 0.8, 1.4]
+        };
         for &r in radii {
             for k in 0..16 {
                 out.push(center + V2::from_angle(TAU * k as f64 / 16.0) * (reach * r));
@@ -854,9 +1061,17 @@ impl<'a> Engine<'a> {
 
     /// Swap `v` with a nearby node if that helps; returns the node it swapped with.
     fn try_swap(&mut self, v: usize, core: &[usize], dist: &Distances) -> Option<usize> {
-        let mut others: Vec<usize> = core.iter().copied().filter(|&u| u != v && self.is_free(u)).collect();
+        let mut others: Vec<usize> = core
+            .iter()
+            .copied()
+            .filter(|&u| u != v && self.is_free(u))
+            .collect();
         let pv = self.pos[v];
-        others.sort_by(|&a, &b| (self.pos[a] - pv).len().total_cmp(&(self.pos[b] - pv).len()));
+        others.sort_by(|&a, &b| {
+            (self.pos[a] - pv)
+                .len()
+                .total_cmp(&(self.pos[b] - pv).len())
+        });
         let energy_v = self.energy(v, dist, core);
         for &u in others.iter().take(24) {
             self.pos.swap(v, u);
@@ -889,16 +1104,27 @@ impl<'a> Engine<'a> {
                 continue;
             }
             let pa = self.pos[a];
-            let mut taken: Vec<f64> = self.nbrs[a].iter().filter(|&&u| self.is_core(u)).map(|&u| (self.pos[u] - pa).angle()).collect();
+            let mut taken: Vec<f64> = self.nbrs[a]
+                .iter()
+                .filter(|&&u| self.is_core(u))
+                .map(|&u| (self.pos[u] - pa).angle())
+                .collect();
             taken.sort_by(f64::total_cmp);
 
             for (&s, angle) in sats.iter().zip(fan_out(&taken, sats.len())) {
                 // Keep a satellite on the side it was on before something got locked.
-                let angle = self.initial.as_ref().map_or(angle, |init| (init[s] - init[a]).angle());
+                let angle = self
+                    .initial
+                    .as_ref()
+                    .map_or(angle, |init| (init[s] - init[a]).angle());
                 self.place_satellite(s, a, angle);
                 self.add_to_scene(s);
             }
         }
+    }
+
+    fn edge_clearance(&self, a: usize, s: usize) -> f64 {
+        self.nbr_clearance[a][self.nbrs[a].binary_search(&s).unwrap()]
     }
 
     /// Put satellite `s` near `angle` around its anchor `a`, nudging it where it would
@@ -906,7 +1132,8 @@ impl<'a> Engine<'a> {
     fn place_satellite(&mut self, s: usize, a: usize, angle: f64) {
         let at = |e: &Self, theta: f64, stretch: f64| {
             let u = V2::from_angle(theta);
-            let reach = ray_exit(e.half[a], u) + ray_exit(e.half[s], u) + e.p.satellite_gap * stretch;
+            let reach =
+                ray_exit(e.half[a], u) + ray_exit(e.half[s], u) + e.edge_clearance(a, s) * stretch;
             e.pos[a] + u * reach
         };
         // Count the satellite's own edge too while scoring, without committing it.
@@ -919,10 +1146,14 @@ impl<'a> Engine<'a> {
         let mut best = (f64::INFINITY, V2::default());
         for step in 0..36 {
             // 0, +10°, -10°, +20°, ... all the way around.
-            let offset = (((step + 1) / 2) as f64) * (PI / 18.0) * if step % 2 == 1 { 1.0 } else { -1.0 };
-            for (si, stretch) in [1.0, 2.5, 4.5].into_iter().enumerate() {
+            let offset =
+                (((step + 1) / 2) as f64) * (PI / 18.0) * if step % 2 == 1 { 1.0 } else { -1.0 };
+            for (si, stretch) in SATELLITE_STRETCH.into_iter().enumerate() {
                 self.pos[s] = at(self, angle + offset, stretch);
-                let cost = self.conflicts(s).cost() + ANGLE_COST * self.angle_penalty(s) + offset.abs() * 0.5 + si as f64 * 0.6;
+                let cost = self.conflicts(s).cost()
+                    + ANGLE_COST * self.angle_penalty(s)
+                    + offset.abs() * 0.5
+                    + si as f64 * 0.6;
                 if cost < best.0 - 1e-9 {
                     best = (cost, self.pos[s]);
                 }
@@ -961,16 +1192,25 @@ impl<'a> Engine<'a> {
             V2::new(lo.x, hi.y + self.p.component_gap)
         };
 
-        let mut movable: Vec<&Vec<usize>> = components.iter().filter(|c| c.iter().all(|&v| self.is_free(v))).collect();
+        let mut movable: Vec<&Vec<usize>> = components
+            .iter()
+            .filter(|c| c.iter().all(|&v| self.is_free(v)))
+            .collect();
         movable.sort_by_key(|c| (Reverse(c.len()), c[0]));
         if movable.is_empty() {
             return;
         }
-        let sizes: Vec<V2> = movable.iter().map(|c| {
-            let (lo, hi) = self.bounds(c);
-            hi - lo
-        }).collect();
-        let area: f64 = sizes.iter().map(|s| (s.x + self.p.component_gap) * (s.y + self.p.component_gap)).sum();
+        let sizes: Vec<V2> = movable
+            .iter()
+            .map(|c| {
+                let (lo, hi) = self.bounds(c);
+                hi - lo
+            })
+            .collect();
+        let area: f64 = sizes
+            .iter()
+            .map(|s| (s.x + self.p.component_gap) * (s.y + self.p.component_gap))
+            .sum();
         let widest = sizes.iter().map(|s| s.x).fold(0.0, f64::max);
         let row_width = widest.max(area.sqrt() * 1.5);
 
@@ -991,41 +1231,82 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Push apart boxes that still overlap, along the axis of least overlap.
-    fn remove_overlaps(&mut self) {
-        let pad = V2::new(self.p.gap / 2.0, self.p.gap / 2.0);
-        for _ in 0..200 {
-            let mut moved = false;
-            for i in 0..self.n {
-                for j in i + 1..self.n {
-                    let (fi, fj) = (self.is_free(i), self.is_free(j));
-                    if !fi && !fj {
-                        continue;
-                    }
-                    let o = box_overlap(self.pos[i], self.half[i] + pad, self.pos[j], self.half[j] + pad);
-                    if o.x <= 0.0 || o.y <= 0.0 {
-                        continue;
-                    }
-                    let delta = self.pos[j] - self.pos[i];
-                    let push = if o.x < o.y {
-                        V2::new(if delta.x >= 0.0 { o.x } else { -o.x }, 0.0)
-                    } else {
-                        V2::new(0.0, if delta.y >= 0.0 { o.y } else { -o.y })
-                    };
-                    let (si, sj) = match (fi, fj) {
-                        (true, true) => (0.5, 0.5),
-                        (true, false) => (1.0, 0.0),
-                        _ => (0.0, 1.0),
-                    };
-                    self.pos[i] = self.pos[i] - push * (si + 1e-3);
-                    self.pos[j] = self.pos[j] + push * (sj + 1e-3);
-                    moved = true;
-                }
-            }
-            if !moved {
+    /// Push apart boxes that overlap, and the ends of edges that are shorter than their
+    /// clearance, until nothing moves. Overlaps go last so they win when the two compete.
+    fn relax(&mut self) {
+        for _ in 0..RELAX_ROUNDS {
+            let stretched = self.stretch_short_edges();
+            let separated = self.separate_overlaps();
+            if !stretched && !separated {
                 break;
             }
         }
+    }
+
+    /// How much of `delta` each end of a pair moves: free boxes share it, fixed ones stay.
+    fn shares(&self, i: usize, j: usize) -> (f64, f64) {
+        match (self.is_free(i), self.is_free(j)) {
+            (true, true) => (0.5, 0.5),
+            (true, false) => (1.0, 0.0),
+            (false, true) => (0.0, 1.0),
+            (false, false) => (0.0, 0.0),
+        }
+    }
+
+    fn stretch_short_edges(&mut self) -> bool {
+        let mut moved = false;
+        for ei in 0..self.edges.len() {
+            let (a, b) = self.edges[ei];
+            let (sa, sb) = self.shares(a, b);
+            let delta = self.pos[b] - self.pos[a];
+            let len = delta.len();
+            let u = if len > 1e-9 {
+                delta * (1.0 / len)
+            } else {
+                V2::new(1.0, 0.0)
+            };
+            let gap = len - ray_exit(self.half[a], u) - ray_exit(self.half[b], u);
+            let deficit = self.edge_clearance(a, b) - gap;
+            if deficit > RELAX_TOLERANCE && sa + sb > 0.0 {
+                self.pos[a] = self.pos[a] - u * (deficit * sa);
+                self.pos[b] = self.pos[b] + u * (deficit * sb);
+                moved = true;
+            }
+        }
+        moved
+    }
+
+    /// Push apart boxes that still overlap, along the axis of least overlap.
+    fn separate_overlaps(&mut self) -> bool {
+        let pad = V2::new(self.p.gap / 2.0, self.p.gap / 2.0);
+        let mut moved = false;
+        for i in 0..self.n {
+            for j in i + 1..self.n {
+                let (si, sj) = self.shares(i, j);
+                if si + sj == 0.0 {
+                    continue;
+                }
+                let o = box_overlap(
+                    self.pos[i],
+                    self.half[i] + pad,
+                    self.pos[j],
+                    self.half[j] + pad,
+                );
+                if o.x <= RELAX_TOLERANCE || o.y <= RELAX_TOLERANCE {
+                    continue;
+                }
+                let delta = self.pos[j] - self.pos[i];
+                let push = if o.x < o.y {
+                    V2::new(if delta.x >= 0.0 { o.x } else { -o.x }, 0.0)
+                } else {
+                    V2::new(0.0, if delta.y >= 0.0 { o.y } else { -o.y })
+                };
+                self.pos[i] = self.pos[i] - push * (si + 1e-3);
+                self.pos[j] = self.pos[j] + push * (sj + 1e-3);
+                moved = true;
+            }
+        }
+        moved
     }
 }
 
@@ -1035,7 +1316,9 @@ fn fan_out(taken: &[f64], count: usize) -> Vec<f64> {
     let mut out = Vec::with_capacity(count);
     if taken.is_empty() {
         for i in 0..count {
-            out.push(-PI / 2.0 + TAU * i as f64 / count as f64 + if count == 2 { PI / 2.0 } else { 0.0 });
+            out.push(
+                -PI / 2.0 + TAU * i as f64 / count as f64 + if count == 2 { PI / 2.0 } else { 0.0 },
+            );
         }
         return out;
     }
@@ -1043,7 +1326,11 @@ fn fan_out(taken: &[f64], count: usize) -> Vec<f64> {
     let gaps: Vec<(f64, f64)> = (0..taken.len())
         .map(|i| {
             let start = taken[i];
-            let end = if i + 1 < taken.len() { taken[i + 1] } else { taken[0] + TAU };
+            let end = if i + 1 < taken.len() {
+                taken[i + 1]
+            } else {
+                taken[0] + TAU
+            };
             (start, end - start)
         })
         .collect();
@@ -1072,7 +1359,18 @@ mod tests {
     use super::*;
 
     fn run(sizes: &[(f64, f64)], edges: &[(usize, usize)], fixed: &[Option<V2>]) -> Vec<V2> {
-        layout(&Input { sizes, fixed, edges, downward: &[], initial: None }, &Params::default())
+        let clearance = vec![40.0; edges.len()];
+        layout(
+            &Input {
+                sizes,
+                fixed,
+                edges,
+                clearance: &clearance,
+                downward: &[],
+                initial: None,
+            },
+            &Params::default(),
+        )
     }
 
     fn assert_no_overlaps(sizes: &[(f64, f64)], pos: &[V2]) {
@@ -1088,7 +1386,18 @@ mod tests {
     #[test]
     fn deterministic_and_overlap_free() {
         let sizes = vec![(80.0, 36.0); 8];
-        let edges = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 4), (4, 5), (5, 6), (6, 7), (7, 4), (2, 6)];
+        let edges = [
+            (0, 1),
+            (1, 2),
+            (2, 3),
+            (3, 0),
+            (0, 4),
+            (4, 5),
+            (5, 6),
+            (6, 7),
+            (7, 4),
+            (2, 6),
+        ];
         let fixed = vec![None; 8];
         let a = run(&sizes, &edges, &fixed);
         let b = run(&sizes, &edges, &fixed);
