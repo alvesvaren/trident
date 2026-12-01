@@ -1,0 +1,4 @@
+@layout: spiral
+class A
+class B
+A --> B

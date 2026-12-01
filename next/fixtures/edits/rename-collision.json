@@ -1,0 +1,6 @@
+{
+  "source": "diagrams/readme-shapes.trd",
+  "op": { "type": "Rename", "from": "Start", "to": "End" },
+  "expect": { "nodes": [{ "id": "Start" }, { "id": "End" }], "sourceUnchanged": true },
+  "skip": { "old": "rename merges two nodes into one instead of refusing" }
+}

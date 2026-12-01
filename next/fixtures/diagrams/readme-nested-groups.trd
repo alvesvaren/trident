@@ -1,0 +1,8 @@
+group Outer {
+    group Inner {
+        class Nested
+    }
+    class OuterClass
+
+    OuterClass --> Nested
+}

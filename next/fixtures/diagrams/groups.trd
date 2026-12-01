@@ -1,0 +1,21 @@
+group Model {
+    class User
+    class Account
+    group Storage {
+        class Repository {
+            @pos: (20, 30)
+        }
+    }
+    User --> Account
+}
+group {
+    class Anonymous1
+    class Anonymous2
+}
+group Fixed {
+    @pos: (600, 40)
+    class InFixed
+}
+Account --> Repository
+Anonymous1 ..> User
+InFixed --> Anonymous2

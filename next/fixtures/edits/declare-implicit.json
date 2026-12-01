@@ -1,0 +1,5 @@
+{
+  "source": "diagrams/implicit-nodes.trd",
+  "op": { "type": "Declare", "id": "Implicit1", "x": 50, "y": 60 },
+  "expect": { "nodes": [{ "id": "Implicit1", "implicit": false, "locked": true, "pos": { "x": 50, "y": 60 } }] }
+}

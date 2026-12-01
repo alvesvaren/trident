@@ -1,0 +1,50 @@
+@layout: hierarchical
+
+%% Manually positioned class
+class ThisIsAClass {
+    @pos: (50, 50)
+}
+
+%% Named group with multiple elements
+group Model {
+    %% Class with display label and body
+    class E "Example" {
+        + someField: string
+        - someOtherField: number
+        # protectedField: boolean
+        + someMethod(): Color
+        - privateMethod(): void
+    }
+
+    %% Enum with values
+    enum Color {
+        Red
+        Green
+        Blue
+    }
+
+    %% Simple class declarations
+    class A
+    class B
+
+    %% Abstract class
+    abstract class BaseClass
+
+    %% Interface
+    interface IExample
+
+    %% Relations with different arrow types
+    E .. A
+    E --> B
+    E --|> BaseClass
+    E ..|> IExample
+    E ..> Color
+    E *-- Component
+    E o-- Container
+}
+node Component {
+    @pos: (-125, 384)
+}
+node Container {
+    @pos: (-125, 494)
+}

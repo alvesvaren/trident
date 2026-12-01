@@ -1,0 +1,24 @@
+rectangle Customer
+weak rectangle Dependent
+rectangle Order
+identifying diamond Has
+diamond Places
+triangle IsA
+rectangle Premium
+circle CustomerId "__CustomerId__"
+circle Name
+circle DependentName "~~DependentName~~"
+circle OrderId "__OrderId__"
+circle Date
+
+Customer --- Places
+Places --- Order
+Customer --- Has
+Has --- Dependent
+Customer --- IsA
+IsA --- Premium
+Customer --- CustomerId
+Customer --- Name
+Dependent --- DependentName
+Order --- OrderId
+Order --- Date

@@ -1,0 +1,6 @@
+class Order "Customer order"
+rectangle Store "Main store"
+circle Hub "Hub *central*"
+Order --> Store : ships from
+Store --- Hub : connected to
+Order ..> Hub

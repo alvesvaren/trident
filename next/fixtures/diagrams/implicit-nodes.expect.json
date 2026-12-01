@@ -1,0 +1,66 @@
+{
+  "edges": [
+    {
+      "end": "arrow",
+      "from": "Declared",
+      "line": "solid",
+      "start": "none",
+      "to": "Implicit1"
+    },
+    {
+      "end": "arrow",
+      "from": "Implicit1",
+      "label": "uses",
+      "line": "dashed",
+      "start": "none",
+      "to": "Implicit2"
+    },
+    {
+      "end": "triangle",
+      "from": "Implicit2",
+      "line": "solid",
+      "start": "none",
+      "to": "Declared"
+    }
+  ],
+  "errors": [],
+  "groups": [],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "Declared",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "Declared"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Implicit1",
+      "implicit": true,
+      "locked": false,
+      "shape": "rect",
+      "title": [
+        {
+          "text": "Implicit1"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Implicit2",
+      "implicit": true,
+      "locked": false,
+      "shape": "rect",
+      "title": [
+        {
+          "text": "Implicit2"
+        }
+      ]
+    }
+  ]
+}

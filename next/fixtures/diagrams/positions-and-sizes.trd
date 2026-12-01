@@ -1,0 +1,22 @@
+class Locked {
+    @pos: (100, 200)
+}
+class Sized {
+    @width: 300
+    @height: 120
+    + field: string
+}
+class Both {
+    @pos: (-50, -40)
+    @width: 160
+    @height: 80
+}
+rectangle Box {
+    @width: 90
+    @height: 50
+}
+class Free
+Locked --> Sized
+Sized --> Both
+Both --> Box
+Box --> Free

@@ -1,0 +1,162 @@
+{
+  "edges": [
+    {
+      "end": "arrow",
+      "from": "A",
+      "label": "assoc",
+      "line": "solid",
+      "start": "none",
+      "to": "B"
+    },
+    {
+      "end": "none",
+      "from": "A",
+      "label": "assoc left",
+      "line": "solid",
+      "start": "arrow",
+      "to": "B"
+    },
+    {
+      "end": "rounded_arrow",
+      "from": "A",
+      "line": "solid",
+      "start": "none",
+      "to": "B"
+    },
+    {
+      "end": "none",
+      "from": "A",
+      "line": "solid",
+      "start": "rounded_arrow",
+      "to": "B"
+    },
+    {
+      "end": "triangle",
+      "from": "A",
+      "line": "solid",
+      "start": "none",
+      "to": "B"
+    },
+    {
+      "end": "none",
+      "from": "A",
+      "line": "solid",
+      "start": "triangle",
+      "to": "B"
+    },
+    {
+      "end": "triangle",
+      "from": "A",
+      "line": "dashed",
+      "start": "none",
+      "to": "B"
+    },
+    {
+      "end": "none",
+      "from": "A",
+      "line": "dashed",
+      "start": "triangle",
+      "to": "B"
+    },
+    {
+      "end": "arrow",
+      "from": "A",
+      "line": "dashed",
+      "start": "none",
+      "to": "B"
+    },
+    {
+      "end": "none",
+      "from": "A",
+      "line": "dashed",
+      "start": "arrow",
+      "to": "B"
+    },
+    {
+      "end": "none",
+      "from": "A",
+      "label": "owns",
+      "line": "solid",
+      "start": "diamond_filled",
+      "to": "B"
+    },
+    {
+      "end": "diamond_filled",
+      "from": "A",
+      "line": "solid",
+      "start": "none",
+      "to": "B"
+    },
+    {
+      "end": "none",
+      "from": "A",
+      "line": "solid",
+      "start": "diamond_empty",
+      "to": "B"
+    },
+    {
+      "end": "diamond_empty",
+      "from": "A",
+      "line": "solid",
+      "start": "none",
+      "to": "B"
+    },
+    {
+      "end": "none",
+      "from": "A",
+      "line": "solid",
+      "start": "none",
+      "to": "B"
+    },
+    {
+      "end": "none",
+      "from": "A",
+      "line": "dashed",
+      "start": "none",
+      "to": "B"
+    },
+    {
+      "end": "arrow",
+      "from": "A",
+      "line": "solid",
+      "start": "none",
+      "to": "B"
+    },
+    {
+      "end": "none",
+      "from": "A",
+      "label": "compact",
+      "line": "solid",
+      "start": "triangle",
+      "to": "B"
+    }
+  ],
+  "errors": [],
+  "groups": [],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "A",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "A"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "B",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "B"
+        }
+      ]
+    }
+  ]
+}

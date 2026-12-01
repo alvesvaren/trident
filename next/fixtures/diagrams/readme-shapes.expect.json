@@ -1,0 +1,77 @@
+{
+  "edges": [
+    {
+      "end": "arrow",
+      "from": "Start",
+      "line": "solid",
+      "start": "none",
+      "to": "Process"
+    },
+    {
+      "end": "arrow",
+      "from": "Process",
+      "line": "solid",
+      "start": "none",
+      "to": "Decision"
+    },
+    {
+      "end": "arrow",
+      "from": "Decision",
+      "line": "solid",
+      "start": "none",
+      "to": "End"
+    }
+  ],
+  "errors": [],
+  "groups": [],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "Decision",
+      "implicit": false,
+      "locked": false,
+      "shape": "diamond",
+      "title": [
+        {
+          "text": "Decision"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "End",
+      "implicit": false,
+      "locked": false,
+      "shape": "rect",
+      "title": [
+        {
+          "text": "End"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Process",
+      "implicit": false,
+      "locked": false,
+      "shape": "ellipse",
+      "title": [
+        {
+          "text": "Process"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Start",
+      "implicit": false,
+      "locked": false,
+      "shape": "rect",
+      "title": [
+        {
+          "text": "Start"
+        }
+      ]
+    }
+  ]
+}

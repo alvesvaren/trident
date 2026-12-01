@@ -1,0 +1,121 @@
+{
+  "edges": [
+    {
+      "end": "arrow",
+      "from": "Shape",
+      "line": "solid",
+      "start": "none",
+      "to": "Config"
+    }
+  ],
+  "errors": [],
+  "groups": [],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "Config",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "Global config",
+          "underline": "solid"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Plain",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "Label with "
+        },
+        {
+          "italic": true,
+          "text": "italic"
+        },
+        {
+          "text": " text"
+        }
+      ]
+    },
+    {
+      "body": [
+        [
+          {
+            "text": "+ "
+          },
+          {
+            "text": "count",
+            "underline": "solid"
+          },
+          {
+            "text": ": int"
+          }
+        ],
+        [
+          {
+            "text": "+ "
+          },
+          {
+            "italic": true,
+            "text": "area"
+          },
+          {
+            "text": "(): number"
+          }
+        ],
+        [
+          {
+            "text": "+ "
+          },
+          {
+            "italic": true,
+            "text": "both",
+            "underline": "solid"
+          },
+          {
+            "text": ": bool"
+          }
+        ],
+        [
+          {
+            "text": "+ "
+          },
+          {
+            "text": "partial",
+            "underline": "dashed"
+          },
+          {
+            "text": ": key"
+          }
+        ],
+        [
+          {
+            "text": "+ snake_case_name: string"
+          }
+        ],
+        [
+          {
+            "text": "+ literal *star* and _under_"
+          }
+        ]
+      ],
+      "border": "single",
+      "id": "Shape",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "italic": true,
+          "text": "Shape"
+        }
+      ]
+    }
+  ]
+}

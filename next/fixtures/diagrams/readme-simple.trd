@@ -1,0 +1,6 @@
+A --> B
+
+circle C
+C --* D
+
+C --- B

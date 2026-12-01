@@ -1,0 +1,123 @@
+{
+  "edges": [
+    {
+      "end": "arrow",
+      "from": "Locked",
+      "line": "solid",
+      "start": "none",
+      "to": "Sized"
+    },
+    {
+      "end": "arrow",
+      "from": "Sized",
+      "line": "solid",
+      "start": "none",
+      "to": "Both"
+    },
+    {
+      "end": "arrow",
+      "from": "Both",
+      "line": "solid",
+      "start": "none",
+      "to": "Box"
+    },
+    {
+      "end": "arrow",
+      "from": "Box",
+      "line": "solid",
+      "start": "none",
+      "to": "Free"
+    }
+  ],
+  "errors": [],
+  "groups": [],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "Both",
+      "implicit": false,
+      "locked": true,
+      "pos": {
+        "x": -50,
+        "y": -40
+      },
+      "shape": "class",
+      "size": {
+        "h": 80,
+        "w": 160
+      },
+      "title": [
+        {
+          "text": "Both"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Box",
+      "implicit": false,
+      "locked": false,
+      "shape": "rect",
+      "size": {
+        "h": 50,
+        "w": 90
+      },
+      "title": [
+        {
+          "text": "Box"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Free",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "Free"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Locked",
+      "implicit": false,
+      "locked": true,
+      "pos": {
+        "x": 100,
+        "y": 200
+      },
+      "shape": "class",
+      "title": [
+        {
+          "text": "Locked"
+        }
+      ]
+    },
+    {
+      "body": [
+        [
+          {
+            "text": "+ field: string"
+          }
+        ]
+      ],
+      "border": "single",
+      "id": "Sized",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "size": {
+        "h": 120,
+        "w": 300
+      },
+      "title": [
+        {
+          "text": "Sized"
+        }
+      ]
+    }
+  ]
+}

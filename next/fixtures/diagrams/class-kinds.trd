@@ -1,0 +1,23 @@
+class Plain
+abstract class Base "Base *Shape*"
+interface Drawable
+enum Color {
+    Red
+    Green
+    Blue
+}
+struct Point {
+    + x: number
+    + y: number
+}
+record Pair
+trait Show
+object Registry
+static sealed class Config
+final class Leaf {
+    + name: string
+    ---
+    + render(): void
+    # protectedHelper(): void
+    - privateState: number
+}

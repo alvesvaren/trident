@@ -1,0 +1,55 @@
+{
+  "edges": [],
+  "errors": [
+    {
+      "line": 3
+    }
+  ],
+  "groups": [],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "A",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "A"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "B",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "B"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "C",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "C"
+        }
+      ]
+    }
+  ],
+  "skip": {
+    "old": {
+      "fields": [
+        "nodes"
+      ],
+      "reason": "the canvas renders nothing when the source has an error"
+    }
+  }
+}

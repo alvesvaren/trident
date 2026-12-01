@@ -1,0 +1,15 @@
+{
+  "errors": [
+    {
+      "line": 1
+    }
+  ],
+  "skip": {
+    "old": {
+      "fields": [
+        "errors"
+      ],
+      "reason": "reports the error at end of file instead of at the brace that is never closed"
+    }
+  }
+}

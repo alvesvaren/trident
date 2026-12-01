@@ -1,0 +1,314 @@
+class C0 {
+  + field0: string
+  + method0(): void
+}
+class C1 {
+  + field1: string
+  + method1(): void
+}
+class C2 {
+  + field2: string
+  + method2(): void
+}
+class C3 {
+  + field3: string
+  + method3(): void
+}
+class C4 {
+  + field4: string
+  + method4(): void
+}
+class C5 {
+  + field5: string
+  + method5(): void
+}
+class C6 {
+  + field6: string
+  + method6(): void
+}
+class C7 {
+  + field7: string
+  + method7(): void
+}
+class C8 {
+  + field8: string
+  + method8(): void
+}
+class C9 {
+  + field9: string
+  + method9(): void
+}
+class C10 {
+  + field10: string
+  + method10(): void
+}
+class C11 {
+  + field11: string
+  + method11(): void
+}
+class C12 {
+  + field12: string
+  + method12(): void
+}
+class C13 {
+  + field13: string
+  + method13(): void
+}
+class C14 {
+  + field14: string
+  + method14(): void
+}
+class C15 {
+  + field15: string
+  + method15(): void
+}
+class C16 {
+  + field16: string
+  + method16(): void
+}
+class C17 {
+  + field17: string
+  + method17(): void
+}
+class C18 {
+  + field18: string
+  + method18(): void
+}
+class C19 {
+  + field19: string
+  + method19(): void
+}
+class C20 {
+  + field20: string
+  + method20(): void
+}
+class C21 {
+  + field21: string
+  + method21(): void
+}
+class C22 {
+  + field22: string
+  + method22(): void
+}
+class C23 {
+  + field23: string
+  + method23(): void
+}
+class C24 {
+  + field24: string
+  + method24(): void
+}
+class C25 {
+  + field25: string
+  + method25(): void
+}
+class C26 {
+  + field26: string
+  + method26(): void
+}
+class C27 {
+  + field27: string
+  + method27(): void
+}
+class C28 {
+  + field28: string
+  + method28(): void
+}
+class C29 {
+  + field29: string
+  + method29(): void
+}
+class C30 {
+  + field30: string
+  + method30(): void
+}
+class C31 {
+  + field31: string
+  + method31(): void
+}
+class C32 {
+  + field32: string
+  + method32(): void
+}
+class C33 {
+  + field33: string
+  + method33(): void
+}
+class C34 {
+  + field34: string
+  + method34(): void
+}
+class C35 {
+  + field35: string
+  + method35(): void
+}
+class C36 {
+  + field36: string
+  + method36(): void
+}
+class C37 {
+  + field37: string
+  + method37(): void
+}
+class C38 {
+  + field38: string
+  + method38(): void
+}
+class C39 {
+  + field39: string
+  + method39(): void
+}
+class C40 {
+  + field40: string
+  + method40(): void
+}
+class C41 {
+  + field41: string
+  + method41(): void
+}
+class C42 {
+  + field42: string
+  + method42(): void
+}
+class C43 {
+  + field43: string
+  + method43(): void
+}
+class C44 {
+  + field44: string
+  + method44(): void
+}
+class C45 {
+  + field45: string
+  + method45(): void
+}
+class C46 {
+  + field46: string
+  + method46(): void
+}
+class C47 {
+  + field47: string
+  + method47(): void
+}
+class C48 {
+  + field48: string
+  + method48(): void
+}
+class C49 {
+  + field49: string
+  + method49(): void
+}
+class C50 {
+  + field50: string
+  + method50(): void
+}
+class C51 {
+  + field51: string
+  + method51(): void
+}
+class C52 {
+  + field52: string
+  + method52(): void
+}
+class C53 {
+  + field53: string
+  + method53(): void
+}
+class C54 {
+  + field54: string
+  + method54(): void
+}
+class C55 {
+  + field55: string
+  + method55(): void
+}
+class C56 {
+  + field56: string
+  + method56(): void
+}
+class C57 {
+  + field57: string
+  + method57(): void
+}
+class C58 {
+  + field58: string
+  + method58(): void
+}
+class C59 {
+  + field59: string
+  + method59(): void
+}
+C0 --> C1
+C0 --> C2
+C2 --> C3
+C1 --> C4
+C3 --> C5
+C3 --> C6
+C4 --> C7
+C3 --> C8
+C5 --> C9
+C3 --> C10
+C10 --> C11
+C3 --> C12
+C12 --> C13
+C7 --> C14
+C4 --> C15
+C0 --> C16
+C13 --> C17
+C17 --> C18
+C3 --> C19
+C5 --> C20
+C20 --> C21
+C9 --> C22
+C3 --> C23
+C23 --> C24
+C10 --> C25
+C23 --> C26
+C22 --> C27
+C16 --> C28
+C13 --> C29
+C16 --> C30
+C26 --> C31
+C12 --> C32
+C19 --> C33
+C18 --> C34
+C31 --> C35
+C32 --> C36
+C25 --> C37
+C37 --> C38
+C2 --> C39
+C30 --> C40
+C15 --> C41
+C25 --> C42
+C26 --> C43
+C42 --> C44
+C11 --> C45
+C23 --> C46
+C35 --> C47
+C44 --> C48
+C43 --> C49
+C47 --> C50
+C23 --> C51
+C5 --> C52
+C28 --> C53
+C42 --> C54
+C32 --> C55
+C6 --> C56
+C49 --> C57
+C10 --> C58
+C33 --> C59
+C53 ..> C25
+C23 ..> C31
+C46 ..> C1
+C30 ..> C2
+C19 ..> C45
+C54 ..> C39
+C37 ..> C25
+C41 ..> C10
+C10 ..> C32
+C14 ..> C0
+C49 ..> C12
+C34 ..> C58
+C55 ..> C35
+C14 ..> C25
+C32 ..> C22

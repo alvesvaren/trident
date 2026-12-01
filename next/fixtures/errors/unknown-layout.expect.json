@@ -1,0 +1,39 @@
+{
+  "edges": [
+    {
+      "end": "arrow",
+      "from": "A",
+      "line": "solid",
+      "start": "none",
+      "to": "B"
+    }
+  ],
+  "errors": [],
+  "groups": [],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "A",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "A"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "B",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "B"
+        }
+      ]
+    }
+  ]
+}

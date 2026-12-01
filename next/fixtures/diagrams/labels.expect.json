@@ -1,0 +1,71 @@
+{
+  "edges": [
+    {
+      "end": "arrow",
+      "from": "Order",
+      "label": "ships from",
+      "line": "solid",
+      "start": "none",
+      "to": "Store"
+    },
+    {
+      "end": "none",
+      "from": "Store",
+      "label": "connected to",
+      "line": "solid",
+      "start": "none",
+      "to": "Hub"
+    },
+    {
+      "end": "arrow",
+      "from": "Order",
+      "line": "dashed",
+      "start": "none",
+      "to": "Hub"
+    }
+  ],
+  "errors": [],
+  "groups": [],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "Hub",
+      "implicit": false,
+      "locked": false,
+      "shape": "ellipse",
+      "title": [
+        {
+          "text": "Hub "
+        },
+        {
+          "italic": true,
+          "text": "central"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Order",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "Customer order"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Store",
+      "implicit": false,
+      "locked": false,
+      "shape": "rect",
+      "title": [
+        {
+          "text": "Main store"
+        }
+      ]
+    }
+  ]
+}

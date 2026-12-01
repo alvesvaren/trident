@@ -1,0 +1,104 @@
+class C0 {
+  + field0: string
+  + method0(): void
+}
+class C1 {
+  + field1: string
+  + method1(): void
+}
+class C2 {
+  + field2: string
+  + method2(): void
+}
+class C3 {
+  + field3: string
+  + method3(): void
+}
+class C4 {
+  + field4: string
+  + method4(): void
+}
+class C5 {
+  + field5: string
+  + method5(): void
+}
+class C6 {
+  + field6: string
+  + method6(): void
+}
+class C7 {
+  + field7: string
+  + method7(): void
+}
+class C8 {
+  + field8: string
+  + method8(): void
+}
+class C9 {
+  + field9: string
+  + method9(): void
+}
+class C10 {
+  + field10: string
+  + method10(): void
+}
+class C11 {
+  + field11: string
+  + method11(): void
+}
+class C12 {
+  + field12: string
+  + method12(): void
+}
+class C13 {
+  + field13: string
+  + method13(): void
+}
+class C14 {
+  + field14: string
+  + method14(): void
+}
+class C15 {
+  + field15: string
+  + method15(): void
+}
+class C16 {
+  + field16: string
+  + method16(): void
+}
+class C17 {
+  + field17: string
+  + method17(): void
+}
+class C18 {
+  + field18: string
+  + method18(): void
+}
+class C19 {
+  + field19: string
+  + method19(): void
+}
+C0 --> C1
+C0 --> C2
+C1 --> C3
+C0 --> C4
+C3 --> C5
+C3 --> C6
+C3 --> C7
+C6 --> C8
+C3 --> C9
+C1 --> C10
+C7 --> C11
+C0 --> C12
+C6 --> C13
+C6 --> C14
+C9 --> C15
+C0 --> C16
+C14 --> C17
+C8 --> C18
+C7 --> C19
+C18 ..> C3
+C10 ..> C0
+C0 ..> C19
+C17 ..> C0
+C12 ..> C6

@@ -1,0 +1,208 @@
+{
+  "edges": [],
+  "errors": [],
+  "groups": [],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "Base",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "stereotypes": [
+        "abstract"
+      ],
+      "title": [
+        {
+          "italic": true,
+          "text": "Base Shape"
+        }
+      ]
+    },
+    {
+      "body": [
+        [
+          {
+            "text": "Red"
+          }
+        ],
+        [
+          {
+            "text": "Green"
+          }
+        ],
+        [
+          {
+            "text": "Blue"
+          }
+        ]
+      ],
+      "border": "single",
+      "id": "Color",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "stereotypes": [
+        "enum"
+      ],
+      "title": [
+        {
+          "text": "Color"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Config",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "stereotypes": [
+        "static",
+        "sealed"
+      ],
+      "title": [
+        {
+          "text": "Config"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Drawable",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "stereotypes": [
+        "interface"
+      ],
+      "title": [
+        {
+          "text": "Drawable"
+        }
+      ]
+    },
+    {
+      "body": [
+        [
+          {
+            "text": "+ name: string"
+          }
+        ],
+        "---",
+        [
+          {
+            "text": "+ render(): void"
+          }
+        ],
+        [
+          {
+            "text": "# protectedHelper(): void"
+          }
+        ],
+        [
+          {
+            "text": "- privateState: number"
+          }
+        ]
+      ],
+      "border": "single",
+      "id": "Leaf",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "stereotypes": [
+        "final"
+      ],
+      "title": [
+        {
+          "text": "Leaf"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Pair",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "stereotypes": [
+        "record"
+      ],
+      "title": [
+        {
+          "text": "Pair"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Plain",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "Plain"
+        }
+      ]
+    },
+    {
+      "body": [
+        [
+          {
+            "text": "+ x: number"
+          }
+        ],
+        [
+          {
+            "text": "+ y: number"
+          }
+        ]
+      ],
+      "border": "single",
+      "id": "Point",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "stereotypes": [
+        "struct"
+      ],
+      "title": [
+        {
+          "text": "Point"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Registry",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "stereotypes": [
+        "object"
+      ],
+      "title": [
+        {
+          "text": "Registry"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Show",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "stereotypes": [
+        "trait"
+      ],
+      "title": [
+        {
+          "text": "Show"
+        }
+      ]
+    }
+  ]
+}

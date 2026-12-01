@@ -1,0 +1,186 @@
+{
+  "implementation": "old",
+  "metrics": {
+    "diagrams/arrows.trd": {
+      "edges": 18,
+      "fill": 0.91,
+      "maxGap": 46.0,
+      "medianGap": 46.0,
+      "minGap": 46.0,
+      "nodes": 2,
+      "overlaps": 0,
+      "p10Gap": 46.0
+    },
+    "diagrams/class-diagram-header.trd": {
+      "edges": 1,
+      "fill": 0.91,
+      "maxGap": 46.0,
+      "medianGap": 46.0,
+      "minGap": 46.0,
+      "nodes": 2,
+      "overlaps": 0,
+      "p10Gap": 46.0
+    },
+    "diagrams/class-kinds.trd": {
+      "edges": 0,
+      "fill": 0.38,
+      "maxGap": 0.0,
+      "medianGap": 0.0,
+      "minGap": 0.0,
+      "nodes": 10,
+      "overlaps": 0,
+      "p10Gap": 0.0
+    },
+    "diagrams/comments.trd": {
+      "edges": 1,
+      "fill": 0.36,
+      "maxGap": 48.0,
+      "medianGap": 48.0,
+      "minGap": 48.0,
+      "nodes": 3,
+      "overlaps": 0,
+      "p10Gap": 48.0
+    },
+    "diagrams/er.trd": {
+      "edges": 11,
+      "fill": 0.1,
+      "maxGap": 126.01,
+      "medianGap": 22.36,
+      "minGap": 21.29,
+      "nodes": 12,
+      "overlaps": 0,
+      "p10Gap": 21.94
+    },
+    "diagrams/groups.trd": {
+      "edges": 4,
+      "fill": 0.3,
+      "maxGap": 71.12,
+      "medianGap": 71.12,
+      "minGap": 22.0,
+      "nodes": 6,
+      "overlaps": 0,
+      "p10Gap": 22.0
+    },
+    "diagrams/implicit-nodes.trd": {
+      "edges": 3,
+      "fill": 0.3,
+      "maxGap": 86.12,
+      "medianGap": 86.12,
+      "minGap": 56.0,
+      "nodes": 3,
+      "overlaps": 0,
+      "p10Gap": 56.0
+    },
+    "diagrams/labels.trd": {
+      "edges": 3,
+      "fill": 0.3,
+      "maxGap": 86.12,
+      "medianGap": 86.12,
+      "minGap": 56.0,
+      "nodes": 3,
+      "overlaps": 0,
+      "p10Gap": 56.0
+    },
+    "diagrams/markup.trd": {
+      "edges": 1,
+      "fill": 0.41,
+      "maxGap": 54.0,
+      "medianGap": 54.0,
+      "minGap": 54.0,
+      "nodes": 3,
+      "overlaps": 0,
+      "p10Gap": 54.0
+    },
+    "diagrams/positions-and-sizes.trd": {
+      "edges": 4,
+      "fill": 0.49,
+      "maxGap": 96.0,
+      "medianGap": 94.0,
+      "minGap": 22.0,
+      "nodes": 5,
+      "overlaps": 0,
+      "p10Gap": 22.0
+    },
+    "diagrams/readme-complex.trd": {
+      "edges": 7,
+      "fill": 0.28,
+      "maxGap": 308.12,
+      "medianGap": 175.65,
+      "minGap": 54.0,
+      "nodes": 9,
+      "overlaps": 0,
+      "p10Gap": 110.0
+    },
+    "diagrams/readme-grid.trd": {
+      "edges": 2,
+      "fill": 1.54,
+      "maxGap": -116.0,
+      "medianGap": -116.0,
+      "minGap": -116.0,
+      "nodes": 3,
+      "overlaps": 3,
+      "p10Gap": -116.0
+    },
+    "diagrams/readme-nested-groups.trd": {
+      "edges": 1,
+      "fill": 0.86,
+      "maxGap": 73.0,
+      "medianGap": 73.0,
+      "minGap": 73.0,
+      "nodes": 2,
+      "overlaps": 0,
+      "p10Gap": 73.0
+    },
+    "diagrams/readme-shapes.trd": {
+      "edges": 3,
+      "fill": 0.63,
+      "maxGap": 91.0,
+      "medianGap": 22.0,
+      "minGap": 22.0,
+      "nodes": 4,
+      "overlaps": 0,
+      "p10Gap": 22.0
+    },
+    "diagrams/readme-simple.trd": {
+      "edges": 3,
+      "fill": 0.63,
+      "maxGap": 91.0,
+      "medianGap": 22.0,
+      "minGap": 22.0,
+      "nodes": 4,
+      "overlaps": 0,
+      "p10Gap": 22.0
+    },
+    "scale/generated-150.trd": {
+      "edges": 186,
+      "fill": 0.16,
+      "maxGap": 856.67,
+      "medianGap": 200.11,
+      "minGap": 18.01,
+      "nodes": 150,
+      "overlaps": 0,
+      "p10Gap": 22.07
+    },
+    "scale/generated-20.trd": {
+      "edges": 24,
+      "fill": 0.14,
+      "maxGap": 379.82,
+      "medianGap": 244.78,
+      "minGap": 21.29,
+      "nodes": 20,
+      "overlaps": 0,
+      "p10Gap": 21.77
+    },
+    "scale/generated-60.trd": {
+      "edges": 74,
+      "fill": 0.13,
+      "maxGap": 474.42,
+      "medianGap": 199.49,
+      "minGap": 21.15,
+      "nodes": 60,
+      "overlaps": 0,
+      "p10Gap": 22.23
+    }
+  },
+  "unlocked": true
+}

@@ -1,0 +1,39 @@
+{
+  "edges": [
+    {
+      "end": "triangle",
+      "from": "Dog",
+      "line": "solid",
+      "start": "none",
+      "to": "Animal"
+    }
+  ],
+  "errors": [],
+  "groups": [],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "Animal",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "Animal"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Dog",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "Dog"
+        }
+      ]
+    }
+  ]
+}

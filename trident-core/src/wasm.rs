@@ -106,15 +106,17 @@ fn is_separator_line(line: &str) -> bool {
 use crate::parser::{self, PointI, StyledSpan, TextStyle, get_arrow_registry};
 use crate::parser::markup::{parse_inline, plain_text};
 
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 extern "C" {
-    pub fn alert(s: &str);
-
-    #[wasm_bindgen(js_namespace = console, js_name = log)]
-    pub fn console_log(s: &str);
-
     #[wasm_bindgen(js_namespace = console, js_name = error)]
-    pub fn console_error(s: &str);
+    fn console_error(s: &str);
+}
+
+/// wasm-bindgen imports panic on native targets, which would break native tests and tools.
+#[cfg(not(target_arch = "wasm32"))]
+fn console_error(s: &str) {
+    eprintln!("{s}");
 }
 
 #[wasm_bindgen]

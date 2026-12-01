@@ -1,0 +1,243 @@
+{
+  "edges": [
+    {
+      "end": "none",
+      "from": "E",
+      "line": "dashed",
+      "start": "none",
+      "to": "A"
+    },
+    {
+      "end": "arrow",
+      "from": "E",
+      "line": "solid",
+      "start": "none",
+      "to": "B"
+    },
+    {
+      "end": "triangle",
+      "from": "E",
+      "line": "solid",
+      "start": "none",
+      "to": "BaseClass"
+    },
+    {
+      "end": "triangle",
+      "from": "E",
+      "line": "dashed",
+      "start": "none",
+      "to": "IExample"
+    },
+    {
+      "end": "arrow",
+      "from": "E",
+      "line": "dashed",
+      "start": "none",
+      "to": "Color"
+    },
+    {
+      "end": "none",
+      "from": "E",
+      "line": "solid",
+      "start": "diamond_filled",
+      "to": "Component"
+    },
+    {
+      "end": "none",
+      "from": "E",
+      "line": "solid",
+      "start": "diamond_empty",
+      "to": "Container"
+    }
+  ],
+  "errors": [],
+  "groups": [
+    {
+      "id": "Model",
+      "members": [
+        "A",
+        "B",
+        "BaseClass",
+        "Color",
+        "E",
+        "IExample"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "border": "single",
+      "id": "A",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "A"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "B",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "B"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "BaseClass",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "stereotypes": [
+        "abstract"
+      ],
+      "title": [
+        {
+          "italic": true,
+          "text": "BaseClass"
+        }
+      ]
+    },
+    {
+      "body": [
+        [
+          {
+            "text": "Red"
+          }
+        ],
+        [
+          {
+            "text": "Green"
+          }
+        ],
+        [
+          {
+            "text": "Blue"
+          }
+        ]
+      ],
+      "border": "single",
+      "id": "Color",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "stereotypes": [
+        "enum"
+      ],
+      "title": [
+        {
+          "text": "Color"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Component",
+      "implicit": false,
+      "locked": true,
+      "pos": {
+        "x": -125,
+        "y": 384
+      },
+      "shape": "rect",
+      "title": [
+        {
+          "text": "Component"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "Container",
+      "implicit": false,
+      "locked": true,
+      "pos": {
+        "x": -125,
+        "y": 494
+      },
+      "shape": "rect",
+      "title": [
+        {
+          "text": "Container"
+        }
+      ]
+    },
+    {
+      "body": [
+        [
+          {
+            "text": "+ someField: string"
+          }
+        ],
+        [
+          {
+            "text": "- someOtherField: number"
+          }
+        ],
+        [
+          {
+            "text": "# protectedField: boolean"
+          }
+        ],
+        [
+          {
+            "text": "+ someMethod(): Color"
+          }
+        ],
+        [
+          {
+            "text": "- privateMethod(): void"
+          }
+        ]
+      ],
+      "border": "single",
+      "id": "E",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "Example"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "IExample",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "stereotypes": [
+        "interface"
+      ],
+      "title": [
+        {
+          "text": "IExample"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "ThisIsAClass",
+      "implicit": false,
+      "locked": true,
+      "pos": {
+        "x": 50,
+        "y": 50
+      },
+      "shape": "class",
+      "title": [
+        {
+          "text": "ThisIsAClass"
+        }
+      ]
+    }
+  ]
+}

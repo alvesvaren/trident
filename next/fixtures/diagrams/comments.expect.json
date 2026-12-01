@@ -1,0 +1,71 @@
+{
+  "edges": [
+    {
+      "end": "arrow",
+      "from": "A",
+      "label": "uses",
+      "line": "solid",
+      "start": "none",
+      "to": "B"
+    }
+  ],
+  "errors": [],
+  "groups": [
+    {
+      "id": "G",
+      "members": [
+        "C"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "body": [
+        [
+          {
+            "text": "+ field: string"
+          }
+        ],
+        [
+          {
+            "text": "+ other: number"
+          }
+        ]
+      ],
+      "border": "single",
+      "id": "A",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "A"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "B",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "B"
+        }
+      ]
+    },
+    {
+      "border": "single",
+      "id": "C",
+      "implicit": false,
+      "locked": false,
+      "shape": "class",
+      "title": [
+        {
+          "text": "C"
+        }
+      ]
+    }
+  ]
+}
