@@ -1,0 +1,132 @@
+import { useEffect, useRef, type KeyboardEvent } from "react";
+import { TransformComponent, TransformWrapper, useControls, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
+import { Maximize, Minus, Moon, Plus, Sun } from "lucide-react";
+import type { Rect, Scene } from "../../wasm/trident";
+import { runEditorCommand } from "../editor/document";
+import { Button } from "../ui/Button";
+import { SceneSvg, viewport } from "./SceneSvg";
+import { useScene } from "./sceneStore";
+import { usePointerDrag, type Drag } from "./usePointerDrag";
+
+const MIN_SCALE = 0.2;
+const MAX_SCALE = 4;
+
+/** Moves the dragged item to where the pointer holds it, until the next scene catches up. */
+function withDrag(scene: Scene, drag: Drag | null): Scene {
+  if (!drag) return scene;
+  const items = scene.items.map(item => {
+    if (item.key !== drag.key) return item;
+    const moveBy = { x: drag.local.x - item.local.x, y: drag.local.y - item.local.y };
+    return { ...item, local: drag.local, rect: { ...item.rect, x: item.rect.x + moveBy.x, y: item.rect.y + moveBy.y } };
+  });
+  return { ...scene, items };
+}
+
+/** Scale and offset that fit `bounds` inside the container, never zooming in past 100%. */
+function fitTransform(container: HTMLElement, bounds: Rect) {
+  const view = viewport(bounds);
+  const scale = Math.min(container.clientWidth / view.w, container.clientHeight / view.h, 1);
+  return {
+    x: (container.clientWidth - view.w * scale) / 2 - view.x * scale,
+    y: (container.clientHeight - view.h * scale) / 2 - view.y * scale,
+    scale,
+  };
+}
+
+/**
+ * The pan library starts on native `mousedown` at its wrapper, before React handlers run. A
+ * primary press on a movable item must drag the item, so it never reaches the wrapper. Other
+ * buttons pass through, so a middle-button pan works anywhere.
+ */
+function useKeepPanForBackground() {
+  return (element: HTMLDivElement | null) => {
+    if (!element) return;
+    const stop = (e: MouseEvent) => {
+      if (e.button === 0 && e.target instanceof Element && e.target.closest("[data-movable]")) e.stopPropagation();
+    };
+    element.addEventListener("mousedown", stop);
+    return () => element.removeEventListener("mousedown", stop);
+  };
+}
+
+/** Calls `fit` once, when the first scene arrives, so the diagram starts in view. */
+function useFitOnFirstScene(scene: Scene | undefined, fit: () => void) {
+  const fitted = useRef(false);
+  useEffect(() => {
+    if (!scene || fitted.current) return;
+    fitted.current = true;
+    fit();
+  }, [scene, fit]);
+}
+
+function Toolbar({ onFit, theme, onToggleTheme }: { onFit: () => void; theme: "light" | "dark"; onToggleTheme: () => void }) {
+  const { zoomIn, zoomOut } = useControls();
+  return (
+    <div className="absolute top-3 right-3 z-10 flex gap-1">
+      <Button variant="icon" title="Fit to screen" onClick={onFit}>
+        <Maximize size={16} />
+      </Button>
+      <Button variant="icon" title="Zoom in" onClick={() => zoomIn()}>
+        <Plus size={16} />
+      </Button>
+      <Button variant="icon" title="Zoom out" onClick={() => zoomOut()}>
+        <Minus size={16} />
+      </Button>
+      <Button variant="icon" title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"} onClick={onToggleTheme}>
+        {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+      </Button>
+    </div>
+  );
+}
+
+export function Canvas({ theme, onToggleTheme }: { theme: "light" | "dark"; onToggleTheme: () => void }) {
+  const result = useScene();
+  const container = useRef<HTMLDivElement>(null);
+  const transform = useRef<ReactZoomPanPinchRef>(null);
+  const scene = result?.scene;
+  const { drag, pressing, onItemPointerDown, pointerHandlers } = usePointerDrag(scene, () => transform.current?.instance.transformState.scale ?? 1);
+
+  const fit = () => {
+    if (!container.current || !scene) return;
+    const { x, y, scale } = fitTransform(container.current, scene.bounds);
+    transform.current?.setTransform(x, y, scale, 0);
+  };
+
+  useFitOnFirstScene(scene, fit);
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    if (key === "z") runEditorCommand(e.shiftKey ? "redo" : "undo");
+    else if (key === "y") runEditorCommand("redo");
+    else return;
+    e.preventDefault();
+  };
+
+  const shown = scene ? withDrag(scene, drag) : undefined;
+  const view = scene ? viewport(scene.bounds) : undefined;
+  const diagram = useKeepPanForBackground();
+
+  return (
+    <div ref={container} className="relative h-full overflow-hidden bg-canvas outline-none" tabIndex={0} onKeyDown={onKeyDown} {...pointerHandlers}>
+      <TransformWrapper
+        ref={transform}
+        minScale={MIN_SCALE}
+        maxScale={MAX_SCALE}
+        limitToBounds={false}
+        panning={{ disabled: pressing }}
+        wheel={{ step: 0.1 }}
+        doubleClick={{ disabled: true }}
+      >
+        <Toolbar onFit={fit} theme={theme} onToggleTheme={onToggleTheme} />
+        <TransformComponent wrapperClass="!h-full !w-full" contentClass="relative">
+          {shown && view && (
+            <div ref={diagram} className="absolute" style={{ left: view.x, top: view.y }}>
+              <SceneSvg scene={shown} interactive onItemPointerDown={onItemPointerDown} />
+            </div>
+          )}
+        </TransformComponent>
+      </TransformWrapper>
+    </div>
+  );
+}

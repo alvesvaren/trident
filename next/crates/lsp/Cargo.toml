@@ -1,0 +1,24 @@
+[package]
+name = "trident-lsp"
+version = "0.1.0"
+description = "Language server for Trident, for a browser Web Worker and (later) stdio"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+trident-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+lsp-types.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+trident-core = { workspace = true, features = ["ts"] }
+wasm-bindgen.workspace = true
+console_error_panic_hook.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
