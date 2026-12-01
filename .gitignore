@@ -20,3 +20,4 @@ e2e/playwright-report
 
 .vercel
 *.local
+.claude/worktrees/
