@@ -93,6 +93,14 @@ fn is_inline(open: crate::syntax::text::Span, close: Option<crate::syntax::text:
 }
 
 impl<'a> Formatter<'a> {
+    /// A closed block with nothing but blank lines inside and no comment on its `}` line. It
+    /// prints on one line, or for a node not at all, without losing anything.
+    fn is_empty_block(&self, close: Option<crate::syntax::text::Span>, blank_only: bool) -> bool {
+        close.is_some_and(|c| blank_only && self.line_at(c.start).comment.is_none())
+    }
+}
+
+impl<'a> Formatter<'a> {
     fn line_at(&self, offset: usize) -> SourceLine<'a> {
         self.lines[self.lines.partition_point(|l| l.span.start <= offset) - 1]
     }
@@ -149,9 +157,13 @@ impl<'a> Formatter<'a> {
         let head_end = n.block.as_ref().map_or(n.code_end, |b| b.open.start);
         let head_start = n.line.start + n.indent.len();
         let written: Vec<&str> = lines::tokens(&self.src[head_start..head_end], 0).iter().map(|t| t.text).collect();
-        let inline = n.block.as_ref().is_some_and(|b| is_inline(b.open, b.close));
+        // An empty block says nothing, so `class A {}` prints as `class A`.
+        let block = n.block.as_ref().filter(|b| {
+            !self.is_empty_block(b.close, b.lines.iter().all(|l| matches!(l, BodyLine::Blank(_))))
+        });
+        let inline = block.is_some_and(|b| is_inline(b.open, b.close));
         let text = if written.join(" ") == head {
-            let opener = match &n.block {
+            let opener = match block {
                 None => "",
                 Some(_) if inline => " {}",
                 Some(_) => " {",
@@ -160,7 +172,7 @@ impl<'a> Formatter<'a> {
         } else {
             n.line.text(self.src).to_string()
         };
-        match &n.block {
+        match block {
             Some(b) if !inline => {
                 self.out.open(text);
                 self.body(b, depth + 1);
@@ -187,7 +199,8 @@ impl<'a> Formatter<'a> {
 
     fn group(&mut self, g: &GroupDecl, depth: usize) {
         let name = g.name.as_ref().map(|n| format!(" {}", n.text)).unwrap_or_default();
-        let inline = is_inline(g.open, g.close);
+        // A group needs a body, so an empty one prints as `group G {}`.
+        let inline = is_inline(g.open, g.close) || self.is_empty_block(g.close, g.items.iter().all(|i| matches!(i, Item::Blank(_))));
         let text = format!("{}group{name} {}{}", indent(depth), if inline { "{}" } else { "{" }, self.trailing(g.line.start));
         if inline {
             return self.out.push(text);
@@ -256,8 +269,15 @@ mod tests {
     }
 
     #[test]
-    fn empty_blocks_stay_on_one_line() {
-        assert_eq!(fmt("class A{}\ngroup   G{}\n"), "class A {}\ngroup G {}\n");
+    fn empty_blocks_collapse() {
+        assert_eq!(fmt("class A{}\ngroup   G{}\n"), "class A\ngroup G {}\n");
+        assert_eq!(fmt("class A {   %% note\n\n}\ngroup G {\n\n}\n"), "class A %% note\ngroup G {}\n");
+    }
+
+    #[test]
+    fn a_comment_keeps_its_block() {
+        let src = "class A {\n    %% inside\n}\nclass B {\n} %% after\n";
+        assert_eq!(fmt(src), src);
     }
 
     #[test]

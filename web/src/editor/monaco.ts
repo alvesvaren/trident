@@ -8,10 +8,8 @@ export const LANGUAGE_ID = "trident";
 monaco.languages.register({ id: LANGUAGE_ID, extensions: [".trd"] });
 monaco.languages.setLanguageConfiguration(LANGUAGE_ID, {
   comments: { lineComment: "%%" },
-  brackets: [
-    ["{", "}"],
-    ["(", ")"],
-  ],
+  // Only braces pair up: the `)` of the `--)` arrow must not look like an unmatched bracket.
+  brackets: [["{", "}"]],
   autoClosingPairs: [
     { open: "{", close: "}" },
     { open: "(", close: ")" },

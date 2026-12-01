@@ -95,3 +95,18 @@ fn a_closing_brace_leaves_its_own_line_alone() {
 fn other_characters_format_nothing() {
     assert!(format_on_type("class  A\n", Position { line: 1, character: 0 }, "a").is_empty());
 }
+
+#[test]
+fn a_block_being_typed_into_is_never_collapsed() {
+    // `class A {` and Enter, with the editor's auto-closed `}` below the cursor.
+    let src = "class A {\n    \n}\n";
+    assert_eq!(on_type(src, 1, "\n"), src);
+    // Typing the `}` of an empty block leaves it until the line is finished.
+    let src = "class A {\n}";
+    assert_eq!(on_type(src, 1, "}"), src);
+}
+
+#[test]
+fn an_empty_block_collapses_once_its_line_is_finished() {
+    assert_eq!(on_type("class A {\n}\n\nclass B\n", 2, "\n"), "class A\n\nclass B\n");
+}
