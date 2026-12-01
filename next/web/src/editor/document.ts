@@ -12,8 +12,11 @@ export interface OpenDocument {
 }
 
 /** Opens a model for `uri`, keeps the language server in sync with it, and reports its text shortly after each change. */
-export function open(uri: string, text: string, onSave: (text: string) => void): OpenDocument {
-  const model = monaco.editor.createModel(text, LANGUAGE_ID, monaco.Uri.parse(uri));
+export function open(requestedUri: string, text: string, onSave: (text: string) => void): OpenDocument {
+  const model = monaco.editor.createModel(text, LANGUAGE_ID, monaco.Uri.parse(requestedUri));
+  // Monaco normalises URIs (`trident:///x.trd` becomes `trident:/x.trd`), and its providers report
+  // the normalised form. The server must know the document by that same string.
+  const uri = model.uri.toString();
   model.setEOL(monaco.editor.EndOfLineSequence.LF);
   lsp.didOpen(uri, model.getValue(), model.getVersionId());
   let saveTimer: ReturnType<typeof setTimeout> | undefined;

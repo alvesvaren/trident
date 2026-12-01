@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { activeDocument, setActiveEditor, useActiveDocument } from "./document";
 import "./formatting";
 import { monaco } from "./monaco";
-import { useAutoFormat } from "./settings";
+import { getAutoFormat, useAutoFormat } from "./settings";
 
 /** Mounts a Monaco editor on the document model for as long as the element exists. */
 function useMonacoEditor(theme: "light" | "dark") {
@@ -22,6 +22,7 @@ function useMonacoEditor(theme: "light" | "dark") {
       fontSize: 14,
       scrollBeyondLastLine: false,
       "semanticHighlighting.enabled": true,
+      formatOnType: getAutoFormat(),
     });
     editor.current = instance;
     setActiveEditor(instance);
