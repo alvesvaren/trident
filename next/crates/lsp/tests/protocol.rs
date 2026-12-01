@@ -88,3 +88,52 @@ fn unknown_requests_get_method_not_found() {
     let mut s = Server::new();
     assert_eq!(request(&mut s, "textDocument/frobnicate", json!({}))["error"]["code"], -32601);
 }
+
+#[test]
+fn initialize_advertises_formatting() {
+    let mut s = Server::new();
+    let caps = request(&mut s, "initialize", json!({ "capabilities": {} }))["result"]["capabilities"].clone();
+    assert_eq!(caps["documentFormattingProvider"], true);
+    assert_eq!(caps["documentOnTypeFormattingProvider"], json!({ "firstTriggerCharacter": "}", "moreTriggerCharacter": ["\n"] }));
+}
+
+#[test]
+fn formatting_returns_only_the_lines_that_change() {
+    let mut s = Server::new();
+    open(&mut s, "class A\nclass   B\n");
+    let reply = request(&mut s, "textDocument/formatting", json!({ "textDocument": { "uri": URI }, "options": { "tabSize": 4, "insertSpaces": true } }));
+    let edits = reply["result"].as_array().unwrap();
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0]["range"]["start"], json!({ "line": 1, "character": 0 }));
+    assert_eq!(edits[0]["newText"], "class B\n");
+}
+
+#[test]
+fn on_type_formatting_stays_before_the_cursor_line() {
+    let mut s = Server::new();
+    open(&mut s, "class   A\nclass   B\n");
+    let reply = request(
+        &mut s,
+        "textDocument/onTypeFormatting",
+        json!({ "textDocument": { "uri": URI }, "position": { "line": 1, "character": 0 }, "ch": "\n", "options": { "tabSize": 4, "insertSpaces": true } }),
+    );
+    let edits = reply["result"].as_array().unwrap();
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0]["range"]["start"]["line"], 0);
+    assert_eq!(edits[0]["newText"], "class A\n");
+}
+
+#[test]
+fn canvas_edits_can_be_formatted_in_one_diff() {
+    let mut s = Server::new();
+    open(&mut s, "class   A\n");
+    let reply = request(
+        &mut s,
+        "trident/canvasEdit",
+        json!({ "textDocument": { "uri": URI }, "format": true, "op": { "type": "SetRect", "key": "A", "x": 10, "y": 20 } }),
+    );
+    let edits = reply["result"]["changes"][URI].as_array().unwrap();
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0]["range"]["start"], json!({ "line": 0, "character": 0 }));
+    assert_eq!(edits[0]["newText"], "class A {\n    @pos: (10, 20)\n}\n");
+}

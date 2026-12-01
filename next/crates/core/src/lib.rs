@@ -9,6 +9,7 @@ pub mod syntax;
 pub use api::{Analysis, EditError, EditOp, Pin, SceneOpts};
 pub use scene::Scene;
 pub use syntax::text::{LineIndex, Position, Range, TextEdit};
+use syntax::text::{Span, apply_edits, diff_edits, line_diff};
 
 use diagrams::class;
 
@@ -33,4 +34,35 @@ pub fn edit(src: &str, op: &EditOp) -> Result<Vec<TextEdit>, EditError> {
         }
     };
     Ok(edits.into_iter().map(|(span, text)| index.edit(span, text)).collect())
+}
+
+/// The edits that put the whole source into canonical form. Only the lines that change are
+/// touched, so cursors and undo stay where they are.
+pub fn format(src: &str) -> Vec<TextEdit> {
+    diff_edits(src, &class::format::format_text(src))
+}
+
+/// The edits that format what the user just finished typing. `ch` is `}` or a newline. The
+/// edits stay on the lines before the cursor line, so typing is never fought.
+pub fn format_on_type(src: &str, pos: Position, ch: &str) -> Vec<TextEdit> {
+    let cursor = pos.line as usize;
+    let last = match ch {
+        "}" => cursor,
+        "\n" if cursor > 0 => cursor - 1,
+        _ => return Vec::new(),
+    };
+    let first = class::format::block_start_line(src, last).unwrap_or(last);
+    let index = LineIndex::new(src);
+    line_diff(src, &class::format::format_text(src))
+        .into_iter()
+        .filter(|h| first <= h.lines.start && h.lines.end <= cursor)
+        .map(|h| index.edit(Span::new(index.line_start(h.lines.start), index.line_start(h.lines.end)), h.text))
+        .collect()
+}
+
+/// The edits for a canvas action, with the result formatted: one diff from `src` to the
+/// formatted edited text.
+pub fn edit_formatted(src: &str, op: &EditOp) -> Result<Vec<TextEdit>, EditError> {
+    let edited = apply_edits(src, &edit(src, op)?);
+    Ok(diff_edits(src, &class::format::format_text(&edited)))
 }

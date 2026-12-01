@@ -9,6 +9,11 @@ const button = cva(
         icon: "size-8",
         toolbar: "h-8 px-3 font-mono text-xs",
       },
+      /** A toggle that is switched on. */
+      pressed: {
+        true: "border-accent text-accent",
+        false: "",
+      },
     },
     defaultVariants: { variant: "toolbar" },
   },
@@ -16,6 +21,6 @@ const button = cva(
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof button>;
 
-export function Button({ variant, className, type = "button", ...props }: ButtonProps) {
-  return <button type={type} className={button({ variant, className })} aria-label={props.title} {...props} />;
+export function Button({ variant, pressed, className, type = "button", ...props }: ButtonProps) {
+  return <button type={type} className={button({ variant, pressed, className })} aria-label={props.title} {...props} />;
 }

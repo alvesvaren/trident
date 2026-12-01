@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use lsp_types::{
     Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    InitializeResult, NumberOrString, Position, PositionEncodingKind, PublishDiagnosticsParams, Range, ServerCapabilities,
+    DocumentFormattingParams, DocumentOnTypeFormattingOptions, DocumentOnTypeFormattingParams, InitializeResult, NumberOrString, OneOf, Position, PositionEncodingKind, PublishDiagnosticsParams, Range, ServerCapabilities,
     ServerInfo, TextDocumentIdentifier, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri, WorkspaceEdit,
 };
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,9 @@ pub struct SceneResult {
 pub struct CanvasEditParams {
     pub text_document: TextDocumentIdentifier,
     pub op: EditOp,
+    /// Format the result too, so the reply is one diff from the text to the formatted edit.
+    #[serde(default)]
+    pub format: bool,
 }
 
 const METHOD_NOT_FOUND: i64 = -32601;
@@ -94,11 +97,28 @@ impl Server {
             methods::CANVAS_EDIT => {
                 let p: CanvasEditParams = parse(params)?;
                 let doc = self.document(&p.text_document.uri)?;
-                let edits = trident_core::edit(&doc.text, &p.op).map_err(|e| (REQUEST_FAILED, e.to_string()))?;
+                let edits = if p.format {
+                    trident_core::edit_formatted(&doc.text, &p.op)
+                } else {
+                    trident_core::edit(&doc.text, &p.op)
+                }
+                .map_err(|e| (REQUEST_FAILED, e.to_string()))?;
                 // `WorkspaceEdit` keys changes by `Uri`, which clippy flags because it caches internally.
                 #[allow(clippy::mutable_key_type)]
                 let changes = HashMap::from([(p.text_document.uri, edits.into_iter().map(text_edit).collect())]);
                 to_value(WorkspaceEdit { changes: Some(changes), ..Default::default() })
+            }
+            "textDocument/formatting" => {
+                let p: DocumentFormattingParams = parse(params)?;
+                let doc = self.document(&p.text_document.uri)?;
+                to_value(trident_core::format(&doc.text).into_iter().map(text_edit).collect::<Vec<_>>())
+            }
+            "textDocument/onTypeFormatting" => {
+                let p: DocumentOnTypeFormattingParams = parse(params)?;
+                let at = p.text_document_position;
+                let doc = self.document(&at.text_document.uri)?;
+                let pos = trident_core::Position { line: at.position.line, character: at.position.character };
+                to_value(trident_core::format_on_type(&doc.text, pos, &p.ch).into_iter().map(text_edit).collect::<Vec<_>>())
             }
             _ => Err((METHOD_NOT_FOUND, format!("unknown method {method}"))),
         }
@@ -142,6 +162,11 @@ fn initialize_result() -> InitializeResult {
         capabilities: ServerCapabilities {
             position_encoding: Some(PositionEncodingKind::UTF16),
             text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
+            document_formatting_provider: Some(OneOf::Left(true)),
+            document_on_type_formatting_provider: Some(DocumentOnTypeFormattingOptions {
+                first_trigger_character: "}".into(),
+                more_trigger_character: Some(vec!["\n".into()]),
+            }),
             ..Default::default()
         },
         server_info: Some(ServerInfo { name: "trident".into(), version: Some(env!("CARGO_PKG_VERSION").into()) }),

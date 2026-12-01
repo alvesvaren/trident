@@ -3,6 +3,7 @@
 pub mod build;
 pub mod cst;
 pub mod edit;
+pub mod format;
 pub mod layout;
 pub mod measure;
 pub mod model;
