@@ -45,6 +45,12 @@ pub enum EditOp {
         #[cfg_attr(feature = "ts", tsify(optional))]
         h: Option<f64>,
     },
+    /// Removes the `@pos` of one node or group, so layout places it again.
+    Unpin { key: String },
+    /// Removes every `@pos` in the file.
+    UnpinAll,
+    /// Turns an implicit node into a declaration pinned at a position.
+    Declare { id: String, x: f64, y: f64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

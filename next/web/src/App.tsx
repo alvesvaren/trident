@@ -1,5 +1,6 @@
 import { Canvas } from "./canvas/Canvas";
 import { Editor } from "./editor/Editor";
+import { SplitPane } from "./ui/SplitPane";
 import { setTheme, useTheme } from "./ui/theme";
 
 export function App() {
@@ -7,13 +8,17 @@ export function App() {
   const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
 
   return (
-    <div className="flex h-full">
-      <main className="min-w-0 flex-1 border-r border-control-border">
-        <Editor theme={theme} />
-      </main>
-      <section className="min-w-0 flex-1" aria-label="Diagram">
-        <Canvas theme={theme} onToggleTheme={toggleTheme} />
-      </section>
-    </div>
+    <SplitPane
+      start={
+        <main className="h-full">
+          <Editor theme={theme} />
+        </main>
+      }
+      end={
+        <section className="h-full" aria-label="Diagram">
+          <Canvas theme={theme} onToggleTheme={toggleTheme} />
+        </section>
+      }
+    />
   );
 }

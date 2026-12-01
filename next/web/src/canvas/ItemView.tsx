@@ -1,5 +1,7 @@
 import type { PointerEventHandler } from "react";
 import type { Item, Outline, Tone } from "../../wasm/trident";
+import { ResizeHandles } from "./ResizeHandles";
+import type { Handle } from "./resize";
 import { TextRuns } from "./TextRuns";
 
 /** The theme token family for each tone. */
@@ -33,9 +35,21 @@ function OutlineShape({ outline, w, h, inset = 0, fill, stroke }: { outline: Out
   }
 }
 
-function LockIcon({ x, y }: { x: number; y: number }) {
+/** Click to drop the item's `@pos`. Its press must not reach the item, which would drag. */
+function LockIcon({ x, y, onUnlock }: { x: number; y: number; onUnlock: () => void }) {
   return (
-    <g transform={`translate(${x}, ${y})`} stroke="var(--color-text-muted)" fill="none" strokeWidth={1.5} strokeLinecap="round">
+    <g
+      transform={`translate(${x}, ${y})`}
+      stroke="var(--color-text-muted)"
+      fill="none"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      className="cursor-pointer"
+      onPointerDown={e => e.stopPropagation()}
+      onClick={onUnlock}
+    >
+      <title>Unlock</title>
+      <rect x={-2} y={0} width={16} height={16} fill="transparent" stroke="none" />
       <rect x={1.5} y={5} width={9} height={6} rx={1} />
       <path d="M3.5 5V3.5a2.5 2.5 0 0 1 5 0V5" />
     </g>
@@ -46,9 +60,11 @@ interface ItemViewProps {
   item: Item;
   interactive: boolean;
   onPointerDown?: PointerEventHandler<SVGGElement>;
+  onHandlePointerDown?: (handle: Handle) => PointerEventHandler<SVGRectElement>;
+  onUnlock?: () => void;
 }
 
-export function ItemView({ item, interactive, onPointerDown }: ItemViewProps) {
+export function ItemView({ item, interactive, onPointerDown, onHandlePointerDown, onUnlock }: ItemViewProps) {
   const { w, h } = item.rect;
   const tone = TONE[item.tone];
   const isGroup = item.role === "group";
@@ -62,7 +78,7 @@ export function ItemView({ item, interactive, onPointerDown }: ItemViewProps) {
     <g
       transform={`translate(${item.rect.x}, ${item.rect.y})`}
       onPointerDown={onPointerDown}
-      className={draggable ? "cursor-grab" : undefined}
+      className={draggable ? "group/item cursor-grab" : undefined}
       data-key={item.key}
       data-role={item.role}
       data-movable={draggable || undefined}
@@ -87,7 +103,8 @@ export function ItemView({ item, interactive, onPointerDown }: ItemViewProps) {
           <TextRuns runs={line.runs} />
         </text>
       ))}
-      {interactive && item.locked && !isGroup && <LockIcon x={w - 20} y={6} />}
+      {interactive && item.locked && !isGroup && onUnlock && <LockIcon x={w - 20} y={6} onUnlock={onUnlock} />}
+      {interactive && item.caps.resizable && onHandlePointerDown && <ResizeHandles w={w} h={h} onPointerDown={onHandlePointerDown} />}
     </g>
   );
 }

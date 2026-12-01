@@ -3,6 +3,7 @@ import type { Item, Rect, Scene } from "../../wasm/trident";
 import { EdgeView } from "./EdgeView";
 import { ItemView } from "./ItemView";
 import { MarkerDefs } from "./markers";
+import type { Handle } from "./resize";
 
 /** Room around the diagram, so borders and markers at the edge are not clipped. */
 export const SCENE_MARGIN = 40;
@@ -16,14 +17,25 @@ interface SceneSvgProps {
   /** Draws editing affordances such as lock icons. Off for export. */
   interactive: boolean;
   onItemPointerDown?: (item: Item) => PointerEventHandler<SVGGElement>;
+  onHandlePointerDown?: (item: Item) => (handle: Handle) => PointerEventHandler<SVGRectElement>;
+  onUnlock?: (item: Item) => void;
 }
 
 /** The whole diagram. One SVG unit is one world pixel. */
-export function SceneSvg({ scene, interactive, onItemPointerDown }: SceneSvgProps) {
+export function SceneSvg({ scene, interactive, onItemPointerDown, onHandlePointerDown, onUnlock }: SceneSvgProps) {
   const view = viewport(scene.bounds);
   const groups = scene.items.filter(i => i.role === "group");
   const nodes = scene.items.filter(i => i.role === "node");
-  const item = (i: Item) => <ItemView key={i.key} item={i} interactive={interactive} onPointerDown={onItemPointerDown?.(i)} />;
+  const item = (i: Item) => (
+    <ItemView
+      key={i.key}
+      item={i}
+      interactive={interactive}
+      onPointerDown={onItemPointerDown?.(i)}
+      onHandlePointerDown={onHandlePointerDown?.(i)}
+      onUnlock={onUnlock && (() => onUnlock(i))}
+    />
+  );
 
   return (
     <svg

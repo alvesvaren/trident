@@ -268,6 +268,9 @@ fn op_of(op: &Value) -> Option<EditOp> {
     match op["type"].as_str().unwrap() {
         "SetRect" => Some(EditOp::SetRect { key: key?, x: f("x")?, y: f("y")?, w: f("w"), h: f("h") }),
         "SetGroupPos" => Some(EditOp::SetRect { key: key?, x: f("x")?, y: f("y")?, w: None, h: None }),
+        "Unpin" => Some(EditOp::Unpin { key: key? }),
+        "UnpinAll" => Some(EditOp::UnpinAll),
+        "Declare" => Some(EditOp::Declare { id: op["id"].as_str()?.into(), x: f("x")?, y: f("y")? }),
         _ => None,
     }
 }

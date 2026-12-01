@@ -31,6 +31,9 @@ pub fn edit(src: &str, op: &EditOp) -> Result<Vec<TextEdit>, EditError> {
         EditOp::SetRect { key, x, y, w, h } => {
             class::edit::set_rect(src, &file, key, *x, *y, *w, *h).ok_or_else(|| EditError::UnknownKey(key.clone()))?
         }
+        EditOp::Unpin { key } => class::edit::unpin(src, &file, key).ok_or_else(|| EditError::UnknownKey(key.clone()))?,
+        EditOp::UnpinAll => class::edit::unpin_all(src, &file),
+        EditOp::Declare { id, x, y } => class::edit::declare(src, &file, id, *x, *y),
     };
     Ok(edits.into_iter().map(|(span, text)| index.edit(span, text)).collect())
 }

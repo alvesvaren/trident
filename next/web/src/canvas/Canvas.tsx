@@ -1,9 +1,11 @@
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { TransformComponent, TransformWrapper, useControls, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
-import { Maximize, Minus, Moon, Plus, Sun } from "lucide-react";
+import { Download, Image, LockOpen, Maximize, Minus, Moon, Plus, Sun } from "lucide-react";
 import type { Rect, Scene } from "../../wasm/trident";
 import { runEditorCommand } from "../editor/document";
 import { Button } from "../ui/Button";
+import { commitCanvasEdit } from "./canvasEdit";
+import { exportPng, exportSvg, PNG_SCALES } from "./export";
 import { SceneSvg, viewport } from "./SceneSvg";
 import { useScene } from "./sceneStore";
 import { usePointerDrag, type Drag } from "./usePointerDrag";
@@ -17,7 +19,8 @@ function withDrag(scene: Scene, drag: Drag | null): Scene {
   const items = scene.items.map(item => {
     if (item.key !== drag.key) return item;
     const moveBy = { x: drag.local.x - item.local.x, y: drag.local.y - item.local.y };
-    return { ...item, local: drag.local, rect: { ...item.rect, x: item.rect.x + moveBy.x, y: item.rect.y + moveBy.y } };
+    const rect = { ...item.rect, x: item.rect.x + moveBy.x, y: item.rect.y + moveBy.y, ...drag.size };
+    return { ...item, local: drag.local, rect };
   });
   return { ...scene, items };
 }
@@ -59,10 +62,49 @@ function useFitOnFirstScene(scene: Scene | undefined, fit: () => void) {
   }, [scene, fit]);
 }
 
-function Toolbar({ onFit, theme, onToggleTheme }: { onFit: () => void; theme: "light" | "dark"; onToggleTheme: () => void }) {
+function PngExport({ scene }: { scene: Scene | undefined }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {open &&
+        PNG_SCALES.map(scale => (
+          <Button
+            key={scale}
+            title={`Export PNG at ${scale}x`}
+            disabled={!scene}
+            onClick={() => {
+              if (scene) void exportPng(scene, scale);
+              setOpen(false);
+            }}
+          >
+            {scale}x
+          </Button>
+        ))}
+      <Button title="Export PNG" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Image size={16} /> PNG
+      </Button>
+    </>
+  );
+}
+
+interface ToolbarProps {
+  scene: Scene | undefined;
+  onFit: () => void;
+  theme: "light" | "dark";
+  onToggleTheme: () => void;
+}
+
+function Toolbar({ scene, onFit, theme, onToggleTheme }: ToolbarProps) {
   const { zoomIn, zoomOut } = useControls();
   return (
     <div className="absolute top-3 right-3 z-10 flex gap-1">
+      <Button title="Unlock all" disabled={!scene?.items.some(i => i.locked)} onClick={() => void commitCanvasEdit({ type: "UnpinAll" })}>
+        <LockOpen size={16} /> Unlock all
+      </Button>
+      <Button title="Export SVG" disabled={!scene} onClick={() => scene && exportSvg(scene)}>
+        <Download size={16} /> SVG
+      </Button>
+      <PngExport scene={scene} />
       <Button variant="icon" title="Fit to screen" onClick={onFit}>
         <Maximize size={16} />
       </Button>
@@ -84,7 +126,7 @@ export function Canvas({ theme, onToggleTheme }: { theme: "light" | "dark"; onTo
   const container = useRef<HTMLDivElement>(null);
   const transform = useRef<ReactZoomPanPinchRef>(null);
   const scene = result?.scene;
-  const { drag, pressing, onItemPointerDown, pointerHandlers } = usePointerDrag(scene, () => transform.current?.instance.transformState.scale ?? 1);
+  const { drag, pressing, onItemPointerDown, onHandlePointerDown, pointerHandlers } = usePointerDrag(scene, () => transform.current?.instance.transformState.scale ?? 1);
 
   const fit = () => {
     if (!container.current || !scene) return;
@@ -118,11 +160,17 @@ export function Canvas({ theme, onToggleTheme }: { theme: "light" | "dark"; onTo
         wheel={{ step: 0.1 }}
         doubleClick={{ disabled: true }}
       >
-        <Toolbar onFit={fit} theme={theme} onToggleTheme={onToggleTheme} />
+        <Toolbar scene={scene} onFit={fit} theme={theme} onToggleTheme={onToggleTheme} />
         <TransformComponent wrapperClass="!h-full !w-full" contentClass="relative">
           {shown && view && (
             <div ref={diagram} className="absolute" style={{ left: view.x, top: view.y }}>
-              <SceneSvg scene={shown} interactive onItemPointerDown={onItemPointerDown} />
+              <SceneSvg
+                scene={shown}
+                interactive
+                onItemPointerDown={onItemPointerDown}
+                onHandlePointerDown={onHandlePointerDown}
+                onUnlock={item => void commitCanvasEdit({ type: "Unpin", key: item.key })}
+              />
             </div>
           )}
         </TransformComponent>

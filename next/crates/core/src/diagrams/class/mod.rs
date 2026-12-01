@@ -74,7 +74,7 @@ pub fn scene(src: &str, pins: &[Pin]) -> Scene {
             tone: n.kind.tone(),
             lines: m.lines,
             rules: m.rules,
-            caps: Caps { movable: !n.implicit, resizable: !n.implicit },
+            caps: Caps { movable: true, resizable: !n.implicit },
             locked: n.pos.is_some(),
             implicit: n.implicit,
         }
