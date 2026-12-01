@@ -2,9 +2,10 @@ import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { NewDriver } from "./new";
 import { OldDriver } from "./old";
 
-/** Which implementation the suite runs against. The rewrite adds "new" with its own driver. */
+/** Which implementation the suite runs against. */
 export const target = z.enum(["old", "new"]).parse(process.env.TRIDENT_TARGET ?? "old");
 
 export type Box = { x: number; y: number; width: number; height: number };
@@ -40,7 +41,7 @@ export function driverFor(page: Page): AppDriver {
     case "old":
       return new OldDriver(page);
     case "new":
-      throw new Error("The rewrite's driver arrives with next/web.");
+      return new NewDriver(page);
   }
 }
 

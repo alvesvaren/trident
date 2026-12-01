@@ -5,6 +5,13 @@ import { LANGUAGE_ID, monaco } from "./monaco";
 
 const SAVE_DELAY_MS = 400;
 
+/** Saves still waiting for their delay. They run at once when the page goes away. */
+const pendingSaves = new Map<string, () => void>();
+window.addEventListener("pagehide", () => {
+  for (const save of pendingSaves.values()) save();
+  pendingSaves.clear();
+});
+
 /** An open document: its URI and the Monaco model that holds its text and undo stack. */
 export interface OpenDocument {
   uri: string;
@@ -20,18 +27,23 @@ export function open(requestedUri: string, text: string, onSave: (text: string) 
   model.setEOL(monaco.editor.EndOfLineSequence.LF);
   lsp.didOpen(uri, model.getValue(), model.getVersionId());
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  const save = () => {
+    clearTimeout(saveTimer);
+    pendingSaves.delete(uri);
+    if (!model.isDisposed()) onSave(model.getValue());
+  };
   model.onDidChangeContent(() => {
     lsp.didChange(uri, model.getValue(), model.getVersionId());
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      if (!model.isDisposed()) onSave(model.getValue());
-    }, SAVE_DELAY_MS);
+    saveTimer = setTimeout(save, SAVE_DELAY_MS);
+    pendingSaves.set(uri, save);
   });
   return { uri, model };
 }
 
 /** Disposes the document's model and tells the language server it is gone. */
 export function close(doc: OpenDocument) {
+  pendingSaves.delete(doc.uri);
   lsp.didClose(doc.uri);
   doc.model.dispose();
 }
