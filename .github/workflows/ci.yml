@@ -52,7 +52,7 @@ jobs:
             e2e/pnpm-lock.yaml
       - name: Install web dependencies
         working-directory: web
-        run: pnpm install --frozen-lockfile --ignore-workspace
+        run: pnpm install --frozen-lockfile
       - name: Build (wasm, typecheck, bundle)
         working-directory: web
         run: pnpm build
@@ -64,7 +64,7 @@ jobs:
         run: pnpm test
       - name: Install end-to-end dependencies
         working-directory: e2e
-        run: pnpm install --frozen-lockfile --ignore-workspace
+        run: pnpm install --frozen-lockfile
       - name: Install Chromium
         working-directory: e2e
         run: pnpm exec playwright install --with-deps chromium
