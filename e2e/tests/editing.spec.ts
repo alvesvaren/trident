@@ -151,6 +151,43 @@ test.describe("editor", () => {
     expect(source).toMatch(/Root\s*-->\s*Implicit1/);
     expect(source).toMatch(/Implicit2\s*--\|>\s*Root/);
   });
+
+  test("Vim mode toggles keybindings, shows status, and survives a reload", async ({ page }) => {
+    const app = driverFor(page);
+    await app.open();
+    await app.setSource("class First\nclass Second\n");
+
+    const vimToggle = page.getByRole("checkbox", { name: "Vim" });
+    const status = page.getByRole("status", { name: "Vim status" });
+    await expect(vimToggle).not.toBeChecked();
+    await expect(status).toBeHidden();
+
+    await vimToggle.check();
+    await expect(status).toContainText("--NORMAL--");
+
+    await page.locator(".monaco-editor .view-lines").click();
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.type("dd");
+    await expect.poll(() => app.source()).toBe("class Second\n");
+
+    await page.keyboard.type("i");
+    await expect(status).toContainText("--INSERT--");
+    await page.keyboard.type("%% ");
+    await page.keyboard.press("Escape");
+    await expect(status).toContainText("--NORMAL--");
+    await expect.poll(() => app.source()).toBe("%% class Second\n");
+
+    await page.reload();
+    await expect(vimToggle).toBeChecked();
+    await expect(status).toContainText("--NORMAL--");
+
+    await vimToggle.uncheck();
+    await expect(status).toBeHidden();
+    await page.locator(".monaco-editor .view-lines").click();
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.type("dd");
+    await expect.poll(() => app.source()).toContain("dd%% class Second");
+  });
 });
 
 test.describe("export", () => {

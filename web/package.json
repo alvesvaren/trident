@@ -15,6 +15,7 @@
     "class-variance-authority": "^0.7.1",
     "lucide-react": "^1.84.0",
     "monaco-editor": "^0.55.1",
+    "monaco-vim": "^0.4.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-zoom-pan-pinch": "^3.7.0",
