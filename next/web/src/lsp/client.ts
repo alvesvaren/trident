@@ -61,6 +61,10 @@ class LspClient {
     this.notify("textDocument/didOpen", { textDocument: { uri, languageId: "trident", version, text } });
   }
 
+  didClose(uri: string) {
+    this.notify("textDocument/didClose", { textDocument: { uri } });
+  }
+
   didChange(uri: string, text: string, version: number) {
     this.notify("textDocument/didChange", { textDocument: { uri, version }, contentChanges: [{ text }] });
   }

@@ -3,20 +3,7 @@ import type { Diagnostic, Range, WorkspaceEdit } from "vscode-languageserver-pro
 import { lsp } from "../lsp/client";
 import { LANGUAGE_ID, monaco } from "./monaco";
 
-/** The key the previous app saved under, so existing work opens here too. */
-const STORAGE_KEY = "trident-editor-code";
 const SAVE_DELAY_MS = 400;
-
-const SAMPLE = `abstract class *Shape* {
-    + area(): number
-}
-class Circle {
-    + radius: number
-}
-interface Drawable
-Circle --|> Shape
-Shape ..|> Drawable
-`;
 
 /** An open document: its URI and the Monaco model that holds its text and undo stack. */
 export interface OpenDocument {
@@ -24,24 +11,8 @@ export interface OpenDocument {
   model: monaco.editor.ITextModel;
 }
 
-function loadText(): string {
-  try {
-    return localStorage.getItem(STORAGE_KEY) ?? SAMPLE;
-  } catch {
-    return SAMPLE;
-  }
-}
-
-function save(text: string) {
-  try {
-    localStorage.setItem(STORAGE_KEY, text);
-  } catch {
-    // Storage can be full or blocked. The document stays in the editor.
-  }
-}
-
-/** Opens a model for `uri`, keeps the language server in sync with it, and saves it on change. */
-function open(uri: string, text: string, onSave: (text: string) => void): OpenDocument {
+/** Opens a model for `uri`, keeps the language server in sync with it, and reports its text shortly after each change. */
+export function open(uri: string, text: string, onSave: (text: string) => void): OpenDocument {
   const model = monaco.editor.createModel(text, LANGUAGE_ID, monaco.Uri.parse(uri));
   model.setEOL(monaco.editor.EndOfLineSequence.LF);
   lsp.didOpen(uri, model.getValue(), model.getVersionId());
@@ -49,16 +20,25 @@ function open(uri: string, text: string, onSave: (text: string) => void): OpenDo
   model.onDidChangeContent(() => {
     lsp.didChange(uri, model.getValue(), model.getVersionId());
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => onSave(model.getValue()), SAVE_DELAY_MS);
+    saveTimer = setTimeout(() => {
+      if (!model.isDisposed()) onSave(model.getValue());
+    }, SAVE_DELAY_MS);
   });
   return { uri, model };
 }
 
-let active: OpenDocument = open("trident:///doc-1.trd", loadText(), save);
+/** Disposes the document's model and tells the language server it is gone. */
+export function close(doc: OpenDocument) {
+  lsp.didClose(doc.uri);
+  doc.model.dispose();
+}
+
+let active: OpenDocument | undefined;
 const activeListeners = new Set<() => void>();
 
-/** The document shown in the editor and on the canvas. */
+/** The document shown in the editor and on the canvas. `documents/documents.ts` sets it and must load first. */
 export function activeDocument(): OpenDocument {
+  if (!active) throw new Error("No document is active yet");
   return active;
 }
 

@@ -13,6 +13,8 @@ function useMonacoEditor(theme: "light" | "dark") {
       model: activeDocument().model,
       automaticLayout: true,
       minimap: { enabled: false },
+      // Leaves room for the document menu in the corner.
+      padding: { top: 48 },
       fontFamily: "'Fira Code VF', ui-monospace, monospace",
       fontLigatures: true,
       fontSize: 14,
