@@ -73,8 +73,9 @@ class LspClient {
     return this.request("trident/scene", { textDocument: { uri }, pins });
   }
 
-  canvasEdit(uri: string, op: EditOp): Promise<WorkspaceEdit> {
-    return this.request("trident/canvasEdit", { textDocument: { uri }, op });
+  /** With `format`, the edit also formats the document. */
+  canvasEdit(uri: string, op: EditOp, format: boolean): Promise<WorkspaceEdit> {
+    return this.request("trident/canvasEdit", { textDocument: { uri }, op, format });
   }
 
   /** Calls `listener` for every diagnostics notification. Returns an unsubscribe function. */

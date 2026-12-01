@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { activeDocument, setActiveEditor, useActiveDocument } from "./document";
+import "./formatting";
 import { monaco } from "./monaco";
+import { useAutoFormat } from "./settings";
 
 /** Mounts a Monaco editor on the document model for as long as the element exists. */
 function useMonacoEditor(theme: "light" | "dark") {
@@ -33,6 +35,11 @@ function useMonacoEditor(theme: "light" | "dark") {
   useEffect(() => {
     if (editor.current && editor.current.getModel() !== model) editor.current.setModel(model);
   }, [model]);
+
+  const autoFormat = useAutoFormat();
+  useEffect(() => {
+    editor.current?.updateOptions({ formatOnType: autoFormat });
+  }, [autoFormat]);
 
   useEffect(() => {
     monaco.editor.setTheme(theme === "dark" ? "trident-dark" : "trident-light");
