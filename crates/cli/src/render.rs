@@ -15,7 +15,9 @@ use crate::theme::Theme;
 pub struct RenderArgs {
     /// The diagram to render, or `-` for stdin.
     input: PathBuf,
-    /// Where to write the image, or `-` for stdout. Defaults to the input with a `.png` extension.
+    /// Where to write the image, or `-` for stdout. Defaults to the input with the format's
+    /// extension, or stdout when reading stdin.
+    #[arg(short, long)]
     output: Option<PathBuf>,
     /// The image format. Defaults to the output's extension, or PNG.
     #[arg(short, long)]
@@ -25,9 +27,9 @@ pub struct RenderArgs {
     /// Pixels per diagram unit, for PNG.
     #[arg(short, long, default_value_t = 2.0)]
     scale: f32,
-    /// Leaves the background transparent instead of filling it with the theme's canvas colour.
-    #[arg(long)]
-    transparent: bool,
+    /// Fills the background with the theme's canvas colour instead of leaving it transparent.
+    #[arg(short, long)]
+    background: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -40,6 +42,13 @@ impl Format {
     fn from_path(path: &Path) -> Option<Self> {
         let ext = path.extension()?.to_str()?.to_ascii_lowercase();
         Self::from_str(&ext, true).ok()
+    }
+
+    fn extension(self) -> &'static str {
+        match self {
+            Format::Png => "png",
+            Format::Svg => "svg",
+        }
     }
 }
 
@@ -56,17 +65,17 @@ pub fn run(args: RenderArgs) -> Result<()> {
         std::fs::read_to_string(&args.input).with_context(|| format!("could not read {}", args.input.display()))?
     };
 
+    let format = args.format.or_else(|| args.output.as_deref().and_then(Format::from_path)).unwrap_or(Format::Png);
     let output = match args.output {
         Some(path) => path,
-        None if stdin => bail!("give an output path, or `-` for stdout, when reading stdin"),
-        None => args.input.with_extension("png"),
+        None if stdin => "-".into(),
+        None => args.input.with_extension(format.extension()),
     };
-    let format = args.format.or_else(|| Format::from_path(&output)).unwrap_or(Format::Png);
 
     let name = if stdin { "<stdin>".into() } else { args.input.display().to_string() };
     report(&name, &analyze(&src).diagnostics);
 
-    let svg = svg::render(&scene(&src, &SceneOpts::default()), &SvgOpts { palette: args.theme.palette(), background: !args.transparent });
+    let svg = svg::render(&scene(&src, &SceneOpts::default()), &SvgOpts { palette: args.theme.palette(), background: args.background });
     let bytes = match format {
         Format::Svg => svg.into_bytes(),
         Format::Png => crate::png::render(&svg, args.scale)?,

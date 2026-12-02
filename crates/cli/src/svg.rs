@@ -87,14 +87,14 @@ pub fn render(scene: &Scene, opts: &SvgOpts) -> String {
         let _ = writeln!(s, r#"<rect x="{}" y="{}" width="{}" height="{}" fill="{}"/>"#, view.x, view.y, view.w, view.h, p.canvas);
     }
     markers(&mut s, p);
-    for group in scene.items.iter().filter(|i| i.role == Role::Group) {
-        item(&mut s, group, p);
+    for (i, group) in scene.items.iter().filter(|i| i.role == Role::Group).enumerate() {
+        item(&mut s, group, p, &format!("group-label-{i}"));
     }
-    for e in &scene.edges {
-        edge(&mut s, e, p);
+    for (i, e) in scene.edges.iter().enumerate() {
+        edge(&mut s, e, opts, view, &format!("edge-label-{i}"));
     }
     for node in scene.items.iter().filter(|i| i.role == Role::Node) {
-        item(&mut s, node, p);
+        item(&mut s, node, p, "");
     }
     s.push_str("</svg>\n");
     s
@@ -143,28 +143,41 @@ fn outline(s: &mut String, outline: Outline, w: f64, h: f64, inset: f64, fill: &
     };
 }
 
-fn item(s: &mut String, item: &Item, p: &Palette) {
+/// Draws a node or group. `mask_id` names the mask that cuts a group's label out of its border.
+fn item(s: &mut String, item: &Item, p: &Palette, mask_id: &str) {
     let Rect { x, y, w, h } = item.rect;
     let colors = p.tone(item.tone);
     let is_group = item.role == Role::Group;
     let fill = if is_group { p.group_bg } else { p.node_bg };
+    let label = item.lines.first().filter(|_| is_group);
 
     let _ = writeln!(s, r#"<g transform="translate({x}, {y})">"#);
-    outline(s, item.outline, w, h, 0.0, fill, colors.border);
+    // The editor covers the border behind a group's label with the canvas colour. Here the fill
+    // is drawn whole and a mask cuts the label out of the border only, so the label also sits
+    // right on a transparent background or a parent group.
+    if let Some(label) = label {
+        outline(s, item.outline, w, h, 0.0, fill, "none");
+        let _ = writeln!(
+            s,
+            r#"<mask id="{mask_id}" maskUnits="userSpaceOnUse" x="-1" y="-1" width="{}" height="{}"><rect x="-1" y="-1" width="{}" height="{}" fill="white"/><rect x="{}" y="-10" width="{}" height="20" fill="black"/></mask>"#,
+            w + 2.0,
+            h + 2.0,
+            w + 2.0,
+            h + 2.0,
+            label.x - GROUP_LABEL_PAD,
+            label.width + 2.0 * GROUP_LABEL_PAD,
+        );
+        let _ = writeln!(s, r#"<g mask="url(#{mask_id})">"#);
+    }
+    outline(s, item.outline, w, h, 0.0, if label.is_some() { "none" } else { fill }, colors.border);
     if item.border == Border::Double {
         outline(s, item.outline, w, h, DOUBLE_BORDER_INSET, "none", colors.border);
     }
+    if label.is_some() {
+        s.push_str("</g>\n");
+    }
     for rule in &item.rules {
         let _ = writeln!(s, r#"<line x1="0" x2="{w}" y1="{rule}" y2="{rule}" stroke="{}" stroke-width="1"/>"#, p.node_rule);
-    }
-    if let Some(label) = item.lines.first().filter(|_| is_group) {
-        let _ = writeln!(
-            s,
-            r#"<rect x="{}" y="-10" width="{}" height="20" fill="{}"/>"#,
-            label.x - GROUP_LABEL_PAD,
-            label.width + 2.0 * GROUP_LABEL_PAD,
-            p.canvas
-        );
     }
     for line in &item.lines {
         let fill = if line.role == TextRole::Title { colors.title } else { p.text };
@@ -180,9 +193,25 @@ fn item(s: &mut String, item: &Item, p: &Palette) {
     s.push_str("</g>\n");
 }
 
-fn edge(s: &mut String, edge: &EdgePath, p: &Palette) {
+/// Draws an edge and its label. `mask_id` names the mask that cuts the label out of the line.
+fn edge(s: &mut String, edge: &EdgePath, opts: &SvgOpts, view: Rect, mask_id: &str) {
+    let p = opts.palette;
     s.push_str("<g>\n");
+    // On a background the label's box covers the line, and any other edge crossing it, as in the
+    // editor. Without one, a box would show, so the label is cut out of its own line instead.
+    let cut = edge.label.as_ref().filter(|_| !opts.background);
+    if let Some(label) = cut {
+        let (v, r) = (view, label.rect);
+        let _ = writeln!(
+            s,
+            r#"<mask id="{mask_id}" maskUnits="userSpaceOnUse" x="{}" y="{}" width="{}" height="{}"><rect x="{}" y="{}" width="{}" height="{}" fill="white"/><rect x="{}" y="{}" width="{}" height="{}" fill="black"/></mask>"#,
+            v.x, v.y, v.w, v.h, v.x, v.y, v.w, v.h, r.x, r.y, r.w, r.h,
+        );
+    }
     let _ = write!(s, r#"<path d="{}" fill="none" stroke="{}" stroke-width="1""#, escape(&edge.d), p.edge);
+    if cut.is_some() {
+        let _ = write!(s, r#" mask="url(#{mask_id})""#);
+    }
     if edge.line == Line::Dashed {
         s.push_str(r#" stroke-dasharray="5 4""#);
     }
@@ -195,7 +224,9 @@ fn edge(s: &mut String, edge: &EdgePath, p: &Palette) {
     s.push_str("/>\n");
     if let Some(label) = &edge.label {
         let r = label.rect;
-        let _ = writeln!(s, r#"<rect x="{}" y="{}" width="{}" height="{}" fill="{}"/>"#, r.x, r.y, r.w, r.h, p.canvas);
+        if opts.background {
+            let _ = writeln!(s, r#"<rect x="{}" y="{}" width="{}" height="{}" fill="{}"/>"#, r.x, r.y, r.w, r.h, p.canvas);
+        }
         let _ = write!(
             s,
             r#"<text x="{}" y="{}" font-size="{}" text-anchor="middle" dominant-baseline="central" fill="{}">"#,

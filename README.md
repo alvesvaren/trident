@@ -103,12 +103,12 @@ Every directional arrow has a reversed form, such as `<--`, `<|--` or `--*`. Rel
 
 ```sh
 cargo install --path crates/cli
-trd render diagram.trd out.png
-trd render diagram.trd out.svg --theme dark
-cat diagram.trd | trd render - - --scale 4 > out.png
+trd render diagram.trd                    # writes diagram.png
+trd render diagram.trd -o out.svg --theme dark --background
+cat diagram.trd | trd render - --scale 4 > out.png
 ```
 
-The output defaults to the input with a `.png` extension, and the format follows the output's extension (`--format` overrides it). `--scale` sets pixels per diagram unit (default 2) and `--transparent` drops the background. Diagnostics go to stderr; like the canvas, lines that fail to parse are left out and the rest still renders. The PNG uses an embedded Fira Code, so it looks the same on every machine.
+The output defaults to the input with the format's extension, or stdout when reading stdin. The format follows the `-o` path's extension, `--format` overrides it, and PNG is the fallback. `--scale` sets pixels per diagram unit (default 2). The background is transparent unless `--background` fills it with the theme's canvas colour. Diagnostics go to stderr; like the canvas, lines that fail to parse are left out and the rest still renders. The PNG uses an embedded Fira Code, so it looks the same on every machine.
 
 ## Developing
 

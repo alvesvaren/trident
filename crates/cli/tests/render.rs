@@ -43,7 +43,7 @@ fn every_fixture_renders_to_png_and_svg() {
         let stem = file.file_stem().unwrap().to_string_lossy();
         for ext in ["png", "svg"] {
             let out = dir.join(format!("{stem}.{ext}"));
-            let result = trd(&["render", file.to_str().unwrap(), out.to_str().unwrap()], None);
+            let result = trd(&["render", file.to_str().unwrap(), "-o", out.to_str().unwrap()], None);
             assert!(result.status.success(), "{stem}.{ext}: {}", String::from_utf8_lossy(&result.stderr));
             let bytes = std::fs::read(&out).unwrap();
             match ext {
@@ -65,32 +65,42 @@ fn output_defaults_to_the_input_with_a_png_extension() {
 }
 
 #[test]
+fn output_extension_follows_the_format_flag() {
+    let dir = out_dir("default-svg-output");
+    let input = dir.join("diagram.trd");
+    std::fs::write(&input, "class A\n").unwrap();
+    let result = trd(&["render", input.to_str().unwrap(), "-f", "svg"], None);
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(std::fs::read(dir.join("diagram.svg")).unwrap().starts_with(b"<svg"));
+}
+
+#[test]
 fn scale_multiplies_the_image_size() {
     let src = "class A\nA --> B\n";
-    let one = png_size(&trd(&["render", "-", "-", "--scale", "1"], Some(src)).stdout);
-    let three = png_size(&trd(&["render", "-", "-", "--scale", "3"], Some(src)).stdout);
+    let one = png_size(&trd(&["render", "-", "--scale", "1"], Some(src)).stdout);
+    let three = png_size(&trd(&["render", "-", "--scale", "3"], Some(src)).stdout);
     assert_eq!(three, (one.0 * 3, one.1 * 3));
 }
 
 #[test]
 fn format_flag_overrides_the_extension() {
-    let result = trd(&["render", "-", "-", "--format", "svg", "--theme", "dark"], Some("class A\n"));
+    let result = trd(&["render", "-", "-o", "-", "--format", "svg", "--theme", "dark", "--background"], Some("class A\n"));
     let svg = String::from_utf8(result.stdout).unwrap();
     assert!(svg.starts_with("<svg"));
     assert!(svg.contains("#171717"), "dark canvas colour");
 }
 
 #[test]
-fn transparent_leaves_out_the_background() {
-    let opaque = String::from_utf8(trd(&["render", "-", "-", "-f", "svg"], Some("class A\n")).stdout).unwrap();
-    let clear = String::from_utf8(trd(&["render", "-", "-", "-f", "svg", "--transparent"], Some("class A\n")).stdout).unwrap();
+fn background_is_transparent_unless_asked_for() {
+    let clear = String::from_utf8(trd(&["render", "-", "-f", "svg"], Some("class A\n")).stdout).unwrap();
+    let opaque = String::from_utf8(trd(&["render", "-", "-f", "svg", "--background"], Some("class A\n")).stdout).unwrap();
     assert!(opaque.contains("#f5f5f5"));
     assert!(!clear.contains("#f5f5f5"));
 }
 
 #[test]
 fn diagnostics_go_to_stderr_and_the_rest_still_renders() {
-    let result = trd(&["render", "-", "-"], Some("clas Foo\nA --> B\n"));
+    let result = trd(&["render", "-"], Some("clas Foo\nA --> B\n"));
     assert!(result.status.success());
     let stderr = String::from_utf8_lossy(&result.stderr);
     assert!(stderr.contains("<stdin>:1:1: error[unknown-keyword]"), "{stderr}");
@@ -98,15 +108,15 @@ fn diagnostics_go_to_stderr_and_the_rest_still_renders() {
 }
 
 #[test]
-fn stdin_needs_an_output() {
+fn stdin_writes_to_stdout_by_default() {
     let result = trd(&["render", "-"], Some("class A\n"));
-    assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("output path"));
+    assert!(result.status.success());
+    png_size(&result.stdout);
 }
 
 #[test]
 fn a_missing_file_is_an_error() {
-    let result = trd(&["render", "does-not-exist.trd", "-"], None);
+    let result = trd(&["render", "does-not-exist.trd"], None);
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("does-not-exist.trd"));
 }
