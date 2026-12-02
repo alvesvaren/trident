@@ -285,8 +285,8 @@ impl<'a> Engine<'a> {
                 let sats = &satellites[i];
                 let core_deg = nbrs[i].iter().filter(|&&u| !is_virtual[u] && anchor[u].is_none()).count();
                 // Core leaves have most of the circle open on the outside, so a few satellites
-                // don't need to push their single core edge away.
-                if sats.is_empty() || (core_deg <= 1 && sats.len() <= 3) {
+                // (or more on a wide anchor) don't need to push their single core edge away.
+                if sats.is_empty() || (core_deg <= 1 && (sats.len() <= 3 || (sats.len() <= 5 && own_radius[i] >= 90.0))) {
                     return busy;
                 }
                 let sat_r = sats.iter().map(|&s| half[s].len()).fold(0.0, f64::max);
@@ -559,7 +559,7 @@ impl<'a> Engine<'a> {
             }
         }
         candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
-        candidates.into_iter().take(1).map(|(_, p)| p).collect()
+        candidates.into_iter().take(3).map(|(_, p)| p).collect()
     }
 
     /// Weighted total length of edges between free nodes and fixed/virtual ports in `core`.
@@ -606,10 +606,14 @@ impl<'a> Engine<'a> {
             let b = self.nbrs[a][k];
             let dir = self.direction(a, b, aware);
             if self.is_virtual[a] || self.is_virtual[b] {
-                // Keep hops through a shared virtual port compact so co-ported siblings sit together;
-                // direct (real, port) target distances are applied separately below.
+                // Co-ported siblings sit side-by-side *along* the perimeter (perpendicular to the
+                // port direction), so measure each box's extent along that perpendicular axis.
                 let real = if self.is_virtual[a] { b } else { a };
-                self.reach(real, dir) + 16.0
+                let tangent = match dir {
+                    Some(u) => ray_exit(self.half[real], V2::new(-u.y, u.x)),
+                    None => self.half[real].x.min(self.half[real].y),
+                };
+                tangent + self.halo[real] + self.p.gap * 0.5
             } else {
                 self.reach(a, dir) + self.reach(b, dir) + self.nbr_clearance[a][k]
             }
@@ -1406,7 +1410,7 @@ impl<'a> Engine<'a> {
             let diff = (theta - angle).abs().rem_euclid(TAU);
             let diff = diff.min(TAU - diff);
             let cardinal = if tethered { 0.0 } else { 0.45 * (2.0 * theta).sin().abs() };
-            let angle_cost = diff * if tethered { 2.0 } else { 0.25 } + cardinal;
+            let angle_cost = diff * if tethered { 2.0 } else { 0.15 } + cardinal;
             for (si, stretch) in SATELLITE_STRETCH.into_iter().enumerate() {
                 let pos = at(self, theta, stretch);
                 self.pos[s] = pos;
@@ -1414,7 +1418,7 @@ impl<'a> Engine<'a> {
                     let h = self.half[s];
                     let nw = scene_hi.x.max(pos.x + h.x) - scene_lo.x.min(pos.x - h.x);
                     let nh = scene_hi.y.max(pos.y + h.y) - scene_lo.y.min(pos.y - h.y);
-                    0.9 * ((box_score(nw, nh) - base_score).max(0.0) / base_score.max(10_000.0))
+                    1.3 * ((box_score(nw, nh) - base_score).max(0.0) / base_score.max(10_000.0))
                 } else {
                     0.0
                 };
@@ -1519,38 +1523,6 @@ impl<'a> Engine<'a> {
         let anchored_real: Vec<usize> = (0..self.n).filter(|&v| !self.is_virtual[v] && !in_movable[v]).collect();
         let has_virtual = self.is_virtual.iter().any(|&v| v);
 
-        // Single-node components (e.g. nodes in a group without internal edges) pack tightly.
-        let pack_gap =
-            if movable.iter().all(|c| c.len() == 1) { (self.p.gap * 1.35).min(self.p.component_gap) } else { self.p.component_gap };
-
-        let sizes: Vec<V2> = movable
-            .iter()
-            .map(|c| {
-                let (lo, hi) = self.bounds(c);
-                hi - lo
-            })
-            .collect();
-        let area: f64 = sizes.iter().map(|s| (s.x + pack_gap) * (s.y + pack_gap)).sum();
-        let widest = sizes.iter().map(|s| s.x).fold(0.0, f64::max);
-
-        let shelf = |row_width: f64| -> (Vec<V2>, V2) {
-            let mut offsets = Vec::with_capacity(sizes.len());
-            let mut cursor = V2::default();
-            let mut row_height: f64 = 0.0;
-            let mut max_w: f64 = 0.0;
-            for size in &sizes {
-                if cursor.x > 0.0 && cursor.x + size.x > row_width {
-                    cursor = V2::new(0.0, cursor.y + row_height + pack_gap);
-                    row_height = 0.0;
-                }
-                offsets.push(cursor);
-                cursor.x += size.x + pack_gap;
-                max_w = max_w.max(cursor.x - pack_gap);
-                row_height = row_height.max(size.y);
-            }
-            (offsets, V2::new(max_w, cursor.y + row_height))
-        };
-
         let box_score = |w: f64, h: f64| -> f64 {
             let (w, h) = (w.max(1.0), h.max(1.0));
             let target = 1.2;
@@ -1558,44 +1530,159 @@ impl<'a> Engine<'a> {
             w * h * (1.0 + 0.35 * (aspect_dev - 1.0))
         };
 
-        let mut best_offsets = Vec::new();
-        let mut best_size = V2::default();
-        let mut best_score = f64::INFINITY;
-        for factor in [0.65, 0.8, 0.95, 1.1, 1.25, 1.4, 1.6] {
-            let row_width = widest.max(area.sqrt() * factor);
-            let (offsets, total) = shelf(row_width);
-            let score = box_score(total.x, total.y);
-            if score < best_score - 1e-6 {
-                best_score = score;
-                best_offsets = offsets;
-                best_size = total;
+        // If there are anchored boxes or multi-node components, tuck completely isolated single
+        // nodes into empty pockets alongside them instead of expanding the outer bounding box.
+        let has_multi = movable.iter().any(|c| c.len() > 1);
+        let mut isolated: Vec<usize> = Vec::new();
+        if !anchored_real.is_empty() || has_multi {
+            let mut rest = Vec::with_capacity(movable.len());
+            for comp in movable {
+                if comp.len() == 1 && self.nbrs[comp[0]].is_empty() {
+                    isolated.push(comp[0]);
+                } else {
+                    rest.push(comp);
+                }
+            }
+            movable = rest;
+        }
+
+        if !movable.is_empty() {
+            // Single-node components (e.g. nodes in a group without internal edges) pack tightly.
+            let pack_gap =
+                if movable.iter().all(|c| c.len() == 1) { (self.p.gap * 1.35).min(self.p.component_gap) } else { self.p.component_gap };
+
+            let sizes: Vec<V2> = movable
+                .iter()
+                .map(|c| {
+                    let (lo, hi) = self.bounds(c);
+                    hi - lo
+                })
+                .collect();
+            let area: f64 = sizes.iter().map(|s| (s.x + pack_gap) * (s.y + pack_gap)).sum();
+            let widest = sizes.iter().map(|s| s.x).fold(0.0, f64::max);
+
+            let shelf = |row_width: f64| -> (Vec<V2>, V2) {
+                let mut offsets = Vec::with_capacity(sizes.len());
+                let mut cursor = V2::default();
+                let mut row_height: f64 = 0.0;
+                let mut max_w: f64 = 0.0;
+                for size in &sizes {
+                    if cursor.x > 0.0 && cursor.x + size.x > row_width {
+                        cursor = V2::new(0.0, cursor.y + row_height + pack_gap);
+                        row_height = 0.0;
+                    }
+                    offsets.push(cursor);
+                    cursor.x += size.x + pack_gap;
+                    max_w = max_w.max(cursor.x - pack_gap);
+                    row_height = row_height.max(size.y);
+                }
+                (offsets, V2::new(max_w, cursor.y + row_height))
+            };
+
+            let mut best_offsets = Vec::new();
+            let mut best_size = V2::default();
+            let mut best_score = f64::INFINITY;
+            for factor in [0.65, 0.8, 0.95, 1.1, 1.25, 1.4, 1.6] {
+                let row_width = widest.max(area.sqrt() * factor);
+                let (offsets, total) = shelf(row_width);
+                let score = box_score(total.x, total.y);
+                if score < best_score - 1e-6 {
+                    best_score = score;
+                    best_offsets = offsets;
+                    best_size = total;
+                }
+            }
+
+            let origin = if anchored_real.is_empty() {
+                V2::default()
+            } else {
+                let (a_lo, a_hi) = self.bounds(&anchored_real);
+                let below = V2::new(a_lo.x, a_hi.y + pack_gap);
+                if has_virtual {
+                    let right = V2::new(a_hi.x + pack_gap, a_lo.y);
+                    let combined_score = |o: V2| {
+                        let lo = V2::new(a_lo.x.min(o.x), a_lo.y.min(o.y));
+                        let hi = V2::new(a_hi.x.max(o.x + best_size.x), a_hi.y.max(o.y + best_size.y));
+                        box_score(hi.x - lo.x, hi.y - lo.y)
+                    };
+                    if combined_score(right) < combined_score(below) { right } else { below }
+                } else {
+                    V2::new(a_lo.x, a_hi.y + self.p.component_gap)
+                }
+            };
+
+            for (comp, offset) in movable.iter().zip(best_offsets) {
+                let (lo, _) = self.bounds(comp);
+                let shift = origin + offset - lo;
+                for &v in comp.iter() {
+                    self.pos[v] = self.pos[v] + shift;
+                }
             }
         }
 
-        let origin = if anchored_real.is_empty() {
-            V2::default()
-        } else {
-            let (a_lo, a_hi) = self.bounds(&anchored_real);
-            let below = V2::new(a_lo.x, a_hi.y + pack_gap);
-            if has_virtual {
-                let right = V2::new(a_hi.x + pack_gap, a_lo.y);
-                let combined_score = |o: V2| {
-                    let lo = V2::new(a_lo.x.min(o.x), a_lo.y.min(o.y));
-                    let hi = V2::new(a_hi.x.max(o.x + best_size.x), a_hi.y.max(o.y + best_size.y));
-                    box_score(hi.x - lo.x, hi.y - lo.y)
-                };
-                if combined_score(right) < combined_score(below) { right } else { below }
-            } else {
-                V2::new(a_lo.x, a_hi.y + self.p.component_gap)
+        if !isolated.is_empty() {
+            let mut placed: Vec<usize> = anchored_real;
+            for comp in &movable {
+                for &v in *comp {
+                    if !self.is_virtual[v] {
+                        placed.push(v);
+                    }
+                }
             }
-        };
+            self.tuck_isolated(&isolated, &mut placed, &box_score);
+        }
+    }
 
-        for (comp, offset) in movable.iter().zip(best_offsets) {
-            let (lo, _) = self.bounds(comp);
-            let shift = origin + offset - lo;
-            for &v in comp.iter() {
-                self.pos[v] = self.pos[v] + shift;
+    /// Place isolated single nodes in empty pockets beside already-placed boxes so they don't
+    /// unnecessarily expand a group's bounding box.
+    fn tuck_isolated(&mut self, isolated: &[usize], placed: &mut Vec<usize>, box_score: &impl Fn(f64, f64) -> f64) {
+        let gap = self.p.gap;
+        let pad = V2::new(gap * 0.5, gap * 0.5);
+        let edge_pad = V2::new(6.0, 6.0);
+        for &v in isolated {
+            let hv = self.half[v];
+            let (lo, hi) = self.bounds(placed);
+            let mut best: Option<(f64, V2)> = None;
+
+            for &u in placed.iter() {
+                let (pu, hu) = (self.pos[u], self.half[u]);
+                let xs = [pu.x - hu.x + hv.x, pu.x, pu.x + hu.x - hv.x];
+                let ys = [pu.y - hu.y + hv.y, pu.y, pu.y + hu.y - hv.y];
+                let mut cands = [V2::default(); 12];
+                for i in 0..3 {
+                    cands[i] = V2::new(pu.x - hu.x - gap - hv.x, ys[i]);
+                    cands[3 + i] = V2::new(pu.x + hu.x + gap + hv.x, ys[i]);
+                    cands[6 + i] = V2::new(xs[i], pu.y - hu.y - gap - hv.y);
+                    cands[9 + i] = V2::new(xs[i], pu.y + hu.y + gap + hv.y);
+                }
+                for cand in cands {
+                    let overlaps = placed.iter().any(|&k| {
+                        let o = box_overlap(cand, hv + pad, self.pos[k], self.half[k] + pad);
+                        o.x > RELAX_TOLERANCE && o.y > RELAX_TOLERANCE
+                    });
+                    if overlaps {
+                        continue;
+                    }
+                    let hits_edge = self.edges.iter().any(|&(a, b)| {
+                        !self.is_virtual[a] && !self.is_virtual[b] && segment_hits_box(self.pos[a], self.pos[b], cand, hv + edge_pad)
+                    });
+                    if hits_edge {
+                        continue;
+                    }
+                    let nw = hi.x.max(cand.x + hv.x) - lo.x.min(cand.x - hv.x);
+                    let nh = hi.y.max(cand.y + hv.y) - lo.y.min(cand.y - hv.y);
+                    let score = box_score(nw, nh);
+                    if best.is_none_or(|(bs, _)| score < bs - 1e-6) {
+                        best = Some((score, cand));
+                    }
+                }
             }
+            if let Some((_, pos)) = best {
+                self.pos[v] = pos;
+            } else {
+                self.pos[v] = V2::new(lo.x + hv.x, hi.y + gap + hv.y);
+            }
+            placed.push(v);
         }
     }
 

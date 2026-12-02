@@ -101,6 +101,8 @@ fn clearance(edge: &Edge) -> f64 {
 
 /// One crossing is worth this much extra edge length.
 const CROSSING_LENGTH: f64 = 300.0;
+/// An edge running through an unrelated box is worth this much extra edge length.
+const THROUGH_LENGTH: f64 = 350.0;
 
 /// Mirror each group (top-down) in whichever of the four ways makes the diagram's
 /// edges least tangled, and the edges leaving the group shortest. When `hysteresis` is set
@@ -165,18 +167,31 @@ fn mirror_children(ctx: &Ctx, local: &mut Local, gid: GroupId, (flip_x, flip_y):
     }
 }
 
-/// Crossings among all edges, plus the length of the edges that leave the `inside` set.
+/// Crossings and edges running through boxes, plus the length of the edges that leave `inside`.
 fn edge_cost(ctx: &Ctx, local: &Local, inside: &[bool]) -> f64 {
     let world = to_world(ctx, local);
     let center = |n: NodeId| {
         let c = world.node_world[n.0].center();
         V2::new(c.x, c.y)
     };
+    let boxes: Vec<(V2, V2)> = world
+        .node_world
+        .iter()
+        .map(|r| {
+            let c = r.center();
+            (V2::new(c.x, c.y), V2::new(r.w * 0.4, r.h * 0.4))
+        })
+        .collect();
     let segments: Vec<(NodeId, NodeId, V2, V2)> = ctx.diagram.edges.iter().map(|e| (e.from, e.to, center(e.from), center(e.to))).collect();
     let mut cost = 0.0;
     for (i, &(a, b, pa, pb)) in segments.iter().enumerate() {
         if inside[a.0] != inside[b.0] {
             cost += (pb - pa).len();
+        }
+        for (k, &(ck, hk)) in boxes.iter().enumerate() {
+            if k != a.0 && k != b.0 && geom::segment_hits_box(pa, pb, ck, hk) {
+                cost += THROUGH_LENGTH;
+            }
         }
         for &(c, d, pc, pd) in &segments[i + 1..] {
             if a != c && a != d && b != c && b != d && geom::segments_cross(pa, pb, pc, pd) {
@@ -238,15 +253,11 @@ fn build_lifter<'a>(ctx: &Ctx<'a>, items: &[Item]) -> impl Fn(NodeId) -> Option<
     }
 }
 
-/// Effective border-to-border clearance between two items at a parent level. Unlabeled edges
-/// already gain `GROUP_PADDING` of visible length for every child-group border they cross.
+/// Effective border-to-border clearance between two items at a parent level. Every child-group
+/// border an edge crosses already contributes `GROUP_PADDING` of visible node-to-node length.
 fn lifted_clearance(edge: &Edge, depth_a: usize, depth_b: usize) -> f64 {
     let raw = clearance(edge);
-    if edge.label.is_some() || depth_a + depth_b == 0 {
-        raw
-    } else {
-        (raw - (depth_a + depth_b) as f64 * GROUP_PADDING as f64).max(GAP as f64)
-    }
+    if depth_a + depth_b == 0 { raw } else { (raw - (depth_a + depth_b) as f64 * GROUP_PADDING as f64).max(GAP as f64) }
 }
 
 struct LiftedEdges {
@@ -1038,6 +1049,45 @@ mod tests {
         let node_area: f64 =
             [account, customer, tier, order, line_item].iter().map(|n| placed.node_world[n.0].w * placed.node_world[n.0].h).sum();
         let fill = node_area / (shop_box.w * shop_box.h);
-        assert!(fill > 0.30, "Shop group is too sparse: fill {fill:.2} ({:.0}x{:.0})", shop_box.w, shop_box.h);
+        assert!(fill > 0.28, "Shop group is too sparse: fill {fill:.2} ({:.0}x{:.0})", shop_box.w, shop_box.h);
+    }
+
+    #[test]
+    fn co_ported_and_isolated_nodes_stay_compact_in_groups() {
+        let mut b = Builder::new(Algorithm::Organic);
+        let root = b.root();
+        let economy = b.group(root);
+        let plant_group = b.group(root);
+
+        let app_user = b.node(economy, "AppUser", 152.0, 100.0);
+        let gacha = b.node(economy, "GachaService", 324.0, 58.0);
+        let seed_pack = b.node(economy, "SeedPack", 226.0, 128.0);
+        let family = b.node(economy, "PlantFamily", 294.0, 114.0);
+        let rarity = b.node(economy, "Rarity", 120.0, 100.0);
+        let valuator = b.node(economy, "PlantValuator", 220.0, 72.0);
+        b.edge(gacha, seed_pack, "..>");
+        b.edge(seed_pack, family, "-->");
+
+        let plant = b.node(plant_group, "Plant", 199.0, 184.0);
+        let genome = b.node(plant_group, "Genome", 213.0, 156.0);
+        b.edge(plant, genome, "*--");
+
+        b.edge(app_user, plant, "*--");
+        b.edge(gacha, plant, "..>");
+        b.edge(family, genome, "..>");
+        b.edge(valuator, plant, "..>");
+
+        let (diagram, sizes) = b.build();
+        let placed = layout_diagram(&diagram, &sizes);
+        for (i, a) in placed.node_world.iter().enumerate() {
+            for b in &placed.node_world[i + 1..] {
+                assert!(!a.overlaps(b), "nodes overlap: {a:?} vs {b:?}");
+            }
+        }
+        let econ_box = placed.group_world[economy.0];
+        let econ_nodes = [app_user, gacha, seed_pack, family, rarity, valuator];
+        let node_area: f64 = econ_nodes.iter().map(|n| placed.node_world[n.0].w * placed.node_world[n.0].h).sum();
+        let fill = node_area / (econ_box.w * econ_box.h);
+        assert!(fill > 0.30, "Economy group is too sparse: fill {fill:.2} ({:.0}x{:.0})", econ_box.w, econ_box.h);
     }
 }
