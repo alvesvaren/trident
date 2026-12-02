@@ -283,7 +283,10 @@ impl<'a> Engine<'a> {
                 let real_deg = nbrs[i].iter().filter(|&&u| !is_virtual[u]).count();
                 let busy = 6.0 * real_deg.saturating_sub(3) as f64;
                 let sats = &satellites[i];
-                if sats.is_empty() {
+                let core_deg = nbrs[i].iter().filter(|&&u| !is_virtual[u] && anchor[u].is_none()).count();
+                // Core leaves have most of the circle open on the outside, so a few satellites
+                // don't need to push their single core edge away.
+                if sats.is_empty() || (core_deg <= 1 && sats.len() <= 3) {
                     return busy;
                 }
                 let sat_r = sats.iter().map(|&s| half[s].len()).fold(0.0, f64::max);
@@ -1350,13 +1353,36 @@ impl<'a> Engine<'a> {
     }
 
     /// Put satellite `s` near `angle` around its anchor `a`, nudging it where it would
-    /// collide with something.
+    /// collide with something. In unlocked layouts, prefer cardinal directions and spots that
+    /// keep the group's bounding box compact.
     fn place_satellite(&mut self, s: usize, a: usize, angle: f64) {
         let at = |e: &Self, theta: f64, stretch: f64| {
             let u = V2::from_angle(theta);
             let reach = ray_exit(e.half[a], u) + ray_exit(e.half[s], u) + e.edge_clearance(a, s) * stretch;
             e.pos[a] + u * reach
         };
+        let tethered = self.tether_to_initial && self.initial.is_some();
+
+        // Measure the active scene's bounding box before adding `s`, so unlocked satellites can
+        // tuck into empty pockets instead of inflating the group's corners.
+        let mut scene_lo = V2::new(f64::INFINITY, f64::INFINITY);
+        let mut scene_hi = V2::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
+        if !tethered {
+            for i in 0..self.n {
+                if self.active[i] && !self.is_virtual[i] {
+                    let (p, h) = (self.pos[i], self.half[i]);
+                    scene_lo = V2::new(scene_lo.x.min(p.x - h.x), scene_lo.y.min(p.y - h.y));
+                    scene_hi = V2::new(scene_hi.x.max(p.x + h.x), scene_hi.y.max(p.y + h.y));
+                }
+            }
+        }
+        let box_score = |w: f64, h: f64| -> f64 {
+            let (w, h) = (w.max(1.0), h.max(1.0));
+            let aspect_dev = (w / (h * TARGET_ASPECT)).max((h * TARGET_ASPECT) / w);
+            w * h * (1.0 + 0.35 * (aspect_dev - 1.0))
+        };
+        let base_score = if scene_lo.x.is_finite() { box_score(scene_hi.x - scene_lo.x, scene_hi.y - scene_lo.y) } else { 0.0 };
+
         // Count the satellite's own edge too while scoring, without committing it.
         self.active[s] = true;
         self.scene_edges.push((a.min(s), a.max(s)));
@@ -1365,16 +1391,36 @@ impl<'a> Engine<'a> {
         self.incident[a].push(ei);
         self.incident[s].push(ei);
 
-        let angle_weight = if self.tether_to_initial && self.initial.is_some() { 2.0 } else { 0.5 };
-        let mut best = (f64::INFINITY, V2::default());
+        let mut angles: Vec<f64> = Vec::with_capacity(40);
+        if !tethered {
+            angles.extend([0.0, PI / 2.0, PI, -PI / 2.0]);
+        }
         for step in 0..36 {
             // 0, +10°, -10°, +20°, ... all the way around.
             let offset = (((step + 1) / 2) as f64) * (PI / 18.0) * if step % 2 == 1 { 1.0 } else { -1.0 };
+            angles.push(angle + offset);
+        }
+
+        let mut best = (f64::INFINITY, V2::default());
+        for theta in angles {
+            let diff = (theta - angle).abs().rem_euclid(TAU);
+            let diff = diff.min(TAU - diff);
+            let cardinal = if tethered { 0.0 } else { 0.45 * (2.0 * theta).sin().abs() };
+            let angle_cost = diff * if tethered { 2.0 } else { 0.25 } + cardinal;
             for (si, stretch) in SATELLITE_STRETCH.into_iter().enumerate() {
-                self.pos[s] = at(self, angle + offset, stretch);
-                let cost = self.conflicts(s).cost() + ANGLE_COST * self.angle_penalty(s) + offset.abs() * angle_weight + si as f64 * 0.6;
+                let pos = at(self, theta, stretch);
+                self.pos[s] = pos;
+                let bbox_cost = if !tethered && scene_lo.x.is_finite() {
+                    let h = self.half[s];
+                    let nw = scene_hi.x.max(pos.x + h.x) - scene_lo.x.min(pos.x - h.x);
+                    let nh = scene_hi.y.max(pos.y + h.y) - scene_lo.y.min(pos.y - h.y);
+                    0.9 * ((box_score(nw, nh) - base_score).max(0.0) / base_score.max(10_000.0))
+                } else {
+                    0.0
+                };
+                let cost = self.conflicts(s).cost() + ANGLE_COST * self.angle_penalty(s) + angle_cost + bbox_cost + si as f64 * 0.6;
                 if cost < best.0 - 1e-9 {
-                    best = (cost, self.pos[s]);
+                    best = (cost, pos);
                 }
             }
         }

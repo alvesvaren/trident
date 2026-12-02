@@ -207,7 +207,7 @@ struct Footprint {
 }
 
 fn params_for(ctx: &Ctx, gid: GroupId) -> Params {
-    Params { gap: GAP as f64 * 0.75, component_gap: if gid == ctx.diagram.root { 48.0 } else { 28.0 } }
+    Params { gap: GAP as f64 * 0.75, component_gap: if gid == ctx.diagram.root { 32.0 } else { 24.0 } }
 }
 
 /// Lifts a node to the direct child item of `gid` that contains it, plus how many child-group
@@ -1008,5 +1008,36 @@ mod tests {
             assert!(moved < 40.0, "sibling group node jumped {moved:.1}px on a small group drag");
         }
         assert!(!after.group_world[left.0].overlaps(&after.group_world[right.0]));
+    }
+
+    #[test]
+    fn group_with_large_satellites_packs_compactly() {
+        let mut b = Builder::new(Algorithm::Organic);
+        let root = b.root();
+        let shop = b.group(root);
+        let account = b.node(shop, "Account", 172.0, 114.0);
+        let customer = b.node(shop, "Customer", 159.0, 86.0);
+        let tier = b.node(shop, "Tier", 120.0, 86.0);
+        let order = b.node(shop, "Order", 132.0, 72.0);
+        let line_item = b.node(shop, "LineItem", 120.0, 86.0);
+        let payable = b.node(root, "Payable", 220.0, 72.0);
+        b.edge(customer, account, "--|>");
+        b.edge(order, payable, "..|>");
+        b.edge(order, line_item, "*--");
+        b.edge(customer, order, "-->");
+        b.edge(customer, tier, "..>");
+
+        let (diagram, sizes) = b.build();
+        let placed = layout_diagram(&diagram, &sizes);
+        for (i, a) in placed.node_world.iter().enumerate() {
+            for b in &placed.node_world[i + 1..] {
+                assert!(!a.overlaps(b), "nodes overlap: {a:?} vs {b:?}");
+            }
+        }
+        let shop_box = placed.group_world[shop.0];
+        let node_area: f64 =
+            [account, customer, tier, order, line_item].iter().map(|n| placed.node_world[n.0].w * placed.node_world[n.0].h).sum();
+        let fill = node_area / (shop_box.w * shop_box.h);
+        assert!(fill > 0.30, "Shop group is too sparse: fill {fill:.2} ({:.0}x{:.0})", shop_box.w, shop_box.h);
     }
 }
