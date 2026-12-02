@@ -102,3 +102,45 @@ fn a_missing_file_is_an_error() {
     assert!(!result.status.success());
     assert!(String::from_utf8_lossy(&result.stderr).contains("does-not-exist.trd"));
 }
+
+#[test]
+fn watch_renders_again_when_the_input_changes() {
+    use std::time::{Duration, Instant};
+
+    let dir = out_dir("watch");
+    let input = dir.join("diagram.trd");
+    let output = dir.join("diagram.svg");
+    std::fs::write(&input, "class First\n").unwrap();
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_trd"))
+        .args(["render", input.to_str().unwrap(), "-o", output.to_str().unwrap(), "--watch"])
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+
+    let wait_for = |text: &str| {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(10) {
+            if std::fs::read_to_string(&output).is_ok_and(|svg| svg.contains(text)) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
+    };
+    let first = wait_for("First");
+    // Some filesystems keep modification times in whole seconds; the length changes too.
+    std::fs::write(&input, "class Second\nclass Third\n").unwrap();
+    let second = wait_for("Third");
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(first, "the first render never appeared");
+    assert!(second, "the change was never rendered");
+    assert!(!dir.join("diagram.svg.tmp").exists());
+}
+
+#[test]
+fn watch_needs_files() {
+    let result = trd(&["render", "-", "--watch"], Some("class A\n"));
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("--watch"));
+}

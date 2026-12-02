@@ -1,0 +1,105 @@
+================================================================================
+Relations, compact and labelled
+================================================================================
+
+A --> B : uses
+A<|--B
+A o-- B %% trailing
+A --) B
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (relation
+    (name)
+    (arrow)
+    (name)
+    (relation_label))
+  (relation
+    (name)
+    (arrow)
+    (name))
+  (relation
+    (name)
+    (arrow)
+    (name))
+  (comment)
+  (relation
+    (name)
+    (arrow)
+    (name)))
+
+================================================================================
+Declarations with modifiers, labels and bodies
+================================================================================
+
+classDiagram
+@layout: grid
+abstract class *Shape* "Base shape" {
+    @pos: (-10, 20)
+    + __count__: int
+    ---
+    - ~~key~~: string
+    Red
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (header)
+  (directive
+    (directive_name)
+    (identifier))
+  (node_declaration
+    (modifier)
+    (kind)
+    (name)
+    (string)
+    (node_body
+      (directive
+        (directive_name)
+        (point
+          (number)
+          (number)))
+      (member
+        (visibility)
+        (member_text))
+      (separator)
+      (member
+        (visibility)
+        (member_text))
+      (member
+        (member_text)))))
+
+================================================================================
+Named and anonymous groups
+================================================================================
+
+group Model "The model" {
+    weak rectangle Branch
+    Branch --- Bank
+}
+group {
+    circle C
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (group
+    (name)
+    (string)
+    (group_body
+      (node_declaration
+        (modifier)
+        (kind)
+        (name))
+      (relation
+        (name)
+        (arrow)
+        (name))))
+  (group
+    (group_body
+      (node_declaration
+        (kind)
+        (name)))))

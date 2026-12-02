@@ -1,0 +1,17 @@
+id = "trident"
+name = "Trident"
+version = "0.1.0"
+schema_version = 1
+authors = ["Alve Svarén"]
+description = "Trident diagrams: highlighting, plus diagnostics, completion, hover, rename and formatting from `trd lsp`."
+repository = "https://github.com/alvesvaren/trident"
+
+[grammars.trident]
+repository = "https://github.com/alvesvaren/trident"
+# A commit that contains `path`. Move it forward after changing the grammar.
+rev = "fbcf0dd306b19b9ba5810472fe9f517c05f270f0"
+path = "editors/tree-sitter-trident"
+
+[language_servers.trd]
+name = "trd lsp"
+languages = ["Trident"]
