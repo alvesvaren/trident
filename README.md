@@ -105,6 +105,7 @@ Every directional arrow has a reversed form, such as `<--`, `<|--` or `--*`. Rel
 cargo install --path crates/cli
 trd render diagram.trd                    # writes diagram.png
 trd render diagram.trd -o out.svg --theme dark --background
+trd render diagram.trd --watch            # renders again on every save
 cat diagram.trd | trd render - --scale 4 > out.png
 trd check docs/                           # fails if any .trd file has errors
 trd fmt docs/                             # formats every .trd file in place
@@ -112,7 +113,7 @@ trd fmt --check docs/                     # fails if any file is not formatted
 trd lsp                                   # the language server, over stdio
 ```
 
-**`render`**: the output defaults to the input with the format's extension, or stdout when reading stdin. The format follows the `-o` path's extension, `--format` overrides it, and PNG is the fallback. `--scale` sets pixels per diagram unit (default 2). The background is transparent unless `--background` fills it with the theme's canvas colour. Like the canvas, lines that fail to parse are left out and the rest still renders. The PNG uses an embedded Fira Code, so it looks the same on every machine.
+**`render`**: the output defaults to the input with the format's extension, or stdout when reading stdin. The format follows the `-o` path's extension, `--format` overrides it, and PNG is the fallback. `--scale` sets pixels per diagram unit (default 2). The background is transparent unless `--background` fills it with the theme's canvas colour. `--watch` keeps rendering whenever the file changes, replacing the image in one step so a viewer never reads half of it. Like the canvas, lines that fail to parse are left out and the rest still renders. The PNG uses an embedded Fira Code, so it looks the same on every machine.
 
 **`check`** and **`fmt`** take files, directories (searched for `.trd` files, skipping hidden ones) or `-` for stdin. `check` exits 1 on errors, and on warnings too with `--deny-warnings`. `fmt` is the editor's Format: it rewrites only files that change, and `fmt -` writes to stdout. Every command prints diagnostics to stderr as `file:line:column: severity[code]: message`.
 
@@ -127,8 +128,8 @@ trd lsp                                   # the language server, over stdio
   cd editors/vscode && pnpm install && pnpm package
   code --install-extension trident.vsix
   ```
-  `trident.server.path` points at another `trd`.
-- **Zed**: run **zed: install dev extension** and choose `editors/zed`. `lsp.trd.binary.path` in the settings points at another `trd`.
+  **Trident: Open Preview to the Side** (`Ctrl+K V`, or the button in the editor title) shows the diagram live beside the code, in the editor's light or dark theme; click it to switch between fit and actual size. ` ```trd ` blocks in Markdown files are drawn in VS Code's Markdown preview. `trident.server.path` points at another `trd`.
+- **Zed**: run **zed: install dev extension** and choose `editors/zed`. Zed extensions cannot add views, so the preview is a task: **task: spawn** → **trd: preview** runs `trd render --watch` on the open file, and the PNG beside it opens in Zed's image viewer. `lsp.trd.binary.path` in the settings points at another `trd`.
 - **Neovim** (0.11 or later):
   ```lua
   vim.filetype.add({ extension = { trd = "trident" } })

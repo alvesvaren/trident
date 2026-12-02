@@ -1,0 +1,26 @@
+@font-face {
+  font-family: "Fira Code";
+  src: url("./FiraCode-VF.woff2") format("woff2");
+  font-weight: 300 700;
+}
+
+.trident-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.trident-dark,
+.vscode-dark .trident-light,
+.vscode-high-contrast:not(.vscode-high-contrast-light) .trident-light {
+  display: none;
+}
+
+.vscode-dark .trident-dark,
+.vscode-high-contrast:not(.vscode-high-contrast-light) .trident-dark {
+  display: block;
+}
+
+.trident-error {
+  color: var(--vscode-errorForeground, #c00);
+}

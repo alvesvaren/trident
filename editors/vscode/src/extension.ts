@@ -1,21 +1,32 @@
-// Starts `trd lsp` for Trident files. Highlighting comes from the TextMate grammar until the
-// server's semantic tokens arrive; everything else comes from the server.
+// Starts `trd lsp` for Trident files, and adds a preview and Markdown diagrams that draw with
+// `trd render`. Highlighting comes from the TextMate grammar until the server's semantic tokens
+// arrive; everything else comes from the server.
 
-import { type ExtensionContext, window, workspace } from "vscode";
+import { type ExtensionContext, type TextDocument, window, workspace } from "vscode";
 import { LanguageClient, type LanguageClientOptions, type ServerOptions } from "vscode-languageclient/node";
+import { tridentMarkdown } from "./markdown";
+import { registerPreview } from "./preview";
+import { serverPath } from "./render";
 
 let client: LanguageClient | undefined;
 
-export async function activate(context: ExtensionContext) {
-  await start();
+export function activate(context: ExtensionContext) {
+  registerPreview(context);
+
+  // The extension also activates for Markdown, so the server waits for a Trident file.
+  const startFor = (document: TextDocument) => document.languageId === "trident" && !client && void start();
+  workspace.textDocuments.forEach(startFor);
   context.subscriptions.push(
+    workspace.onDidOpenTextDocument(startFor),
     workspace.onDidChangeConfiguration(async (event) => {
-      if (event.affectsConfiguration("trident.server.path")) {
+      if (event.affectsConfiguration("trident.server.path") && client) {
         await stop();
         await start();
       }
     }),
   );
+
+  return { extendMarkdownIt: tridentMarkdown };
 }
 
 export function deactivate() {
@@ -23,7 +34,7 @@ export function deactivate() {
 }
 
 async function start() {
-  const command = workspace.getConfiguration("trident").get<string>("server.path") || "trd";
+  const command = serverPath();
   const server: ServerOptions = { command, args: ["lsp"] };
   const options: LanguageClientOptions = { documentSelector: [{ language: "trident" }] };
   client = new LanguageClient("trident", "Trident", server, options);
@@ -39,6 +50,7 @@ async function start() {
 }
 
 async function stop() {
-  await client?.stop();
+  const running = client;
   client = undefined;
+  await running?.stop();
 }

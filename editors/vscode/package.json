@@ -1,7 +1,7 @@
 {
   "name": "trident",
   "displayName": "Trident",
-  "description": "Trident diagrams: highlighting, plus diagnostics, completion, hover, rename and formatting from `trd lsp`.",
+  "description": "Trident diagrams: a live preview, diagrams in Markdown, highlighting, plus diagnostics, completion, hover, rename and formatting from `trd lsp`.",
   "version": "0.1.0",
   "publisher": "alvesvaren",
   "license": "UNLICENSED",
@@ -14,14 +14,22 @@
   "engines": {
     "vscode": "^1.91.0"
   },
-  "categories": ["Programming Languages", "Formatters"],
+  "categories": [
+    "Programming Languages",
+    "Formatters"
+  ],
   "main": "./dist/extension.js",
   "contributes": {
     "languages": [
       {
         "id": "trident",
-        "aliases": ["Trident", "trd"],
-        "extensions": [".trd"],
+        "aliases": [
+          "Trident",
+          "trd"
+        ],
+        "extensions": [
+          ".trd"
+        ],
         "configuration": "./language-configuration.json"
       }
     ],
@@ -46,10 +54,68 @@
       "[trident]": {
         "editor.semanticHighlighting.enabled": true
       }
-    }
+    },
+    "commands": [
+      {
+        "command": "trident.showPreviewToSide",
+        "title": "Open Preview to the Side",
+        "category": "Trident",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "trident.showPreview",
+        "title": "Open Preview",
+        "category": "Trident",
+        "icon": "$(open-preview)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "trident.showPreviewToSide",
+          "when": "editorLangId == trident",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "trident.showPreview",
+          "when": "resourceExtname == .trd",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "trident.showPreviewToSide",
+          "when": "editorLangId == trident"
+        },
+        {
+          "command": "trident.showPreview",
+          "when": "editorLangId == trident"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "trident.showPreviewToSide",
+        "key": "ctrl+k v",
+        "mac": "cmd+k v",
+        "when": "editorLangId == trident"
+      },
+      {
+        "command": "trident.showPreview",
+        "key": "ctrl+shift+v",
+        "mac": "cmd+shift+v",
+        "when": "editorLangId == trident"
+      }
+    ],
+    "markdown.markdownItPlugins": true,
+    "markdown.previewStyles": [
+      "./media/markdown.css"
+    ]
   },
   "scripts": {
-    "build": "tsc --noEmit && esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --minify --outfile=dist/extension.js",
+    "build": "cp ../../web/public/FiraCode-VF.woff2 media/ && tsc --noEmit && esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --minify --outfile=dist/extension.js",
     "package": "pnpm build && vsce package --no-dependencies --skip-license --out trident.vsix"
   },
   "dependencies": {
@@ -60,6 +126,10 @@
     "@types/vscode": "~1.91.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
-    "typescript": "~5.9.3"
-  }
+    "typescript": "~5.9.3",
+    "@types/markdown-it": "^14.1.2"
+  },
+  "activationEvents": [
+    "onLanguage:markdown"
+  ]
 }
