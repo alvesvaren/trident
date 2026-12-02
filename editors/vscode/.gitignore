@@ -1,4 +1,7 @@
 *.vsix
 
+# Built from crates/lsp by the build
+wasm/
+
 # Copied from web/public by the build
 media/FiraCode-VF.woff2

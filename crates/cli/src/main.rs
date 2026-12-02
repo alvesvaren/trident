@@ -7,7 +7,6 @@ mod fmt;
 mod lsp;
 mod png;
 mod render;
-mod svg;
 mod theme;
 
 use std::process::ExitCode;

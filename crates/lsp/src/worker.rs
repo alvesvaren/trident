@@ -1,5 +1,5 @@
-//! The server inside a browser Web Worker. Messages cross as JSON text, which is what the
-//! protocol is anyway.
+//! The server inside a browser Web Worker, or the Node process the VS Code extension starts.
+//! Messages cross as JSON text, which is what the protocol is anyway.
 
 use wasm_bindgen::prelude::*;
 

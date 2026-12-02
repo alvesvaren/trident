@@ -4,6 +4,7 @@ pub mod api;
 pub mod diagrams;
 pub mod geometry;
 pub mod scene;
+pub mod svg;
 pub mod syntax;
 
 pub use api::{Analysis, EditError, EditOp, Pin, SceneOpts};
