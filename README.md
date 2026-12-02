@@ -97,6 +97,19 @@ Every directional arrow has a reversed form, such as `<--`, `<|--` or `--*`. Rel
 - Zoom, pan (middle button anywhere, or left button on the background), fit, and light or dark theme.
 - Export SVG, or PNG at 1x, 2x or 5x.
 
+### Command line
+
+`trd` renders a diagram without the editor:
+
+```sh
+cargo install --path crates/cli
+trd render diagram.trd out.png
+trd render diagram.trd out.svg --theme dark
+cat diagram.trd | trd render - - --scale 4 > out.png
+```
+
+The output defaults to the input with a `.png` extension, and the format follows the output's extension (`--format` overrides it). `--scale` sets pixels per diagram unit (default 2) and `--transparent` drops the background. Diagnostics go to stderr; like the canvas, lines that fail to parse are left out and the rest still renders. The PNG uses an embedded Fira Code, so it looks the same on every machine.
+
 ## Developing
 
 You need Rust (the version in `rust-toolchain.toml`), `wasm-pack`, Node 24 and pnpm.
@@ -126,12 +139,13 @@ To compare layouts outside the browser, run `cargo run --release --example layou
 ```
 crates/core   trident-core   the language as pure functions: source text in, data out
 crates/lsp    trident-lsp    a language server: documents by URI, LSP plus trident/scene and trident/canvasEdit
+crates/cli    trident-cli    the `trd` command line: renders files to SVG and PNG
 web/                         React app: an LSP client with a canvas
 fixtures/                    acceptance corpus (see fixtures/README.md)
 e2e/                         Playwright tests of the app
 ```
 
-Dependencies run one way: `web` talks to `trident-lsp`, which calls `trident-core`. The core knows nothing about LSP or WASM.
+Dependencies run one way: `web` talks to `trident-lsp`, which calls `trident-core`. `trident-cli` calls `trident-core` directly. The core knows nothing about LSP or WASM.
 
 - **`trident-core`** (`crates/core/src`)
   - `lib.rs`: `analyze`, `scene`, `edit`, `format`, and the editor queries (hover, completion, rename and so on).
@@ -139,6 +153,7 @@ Dependencies run one way: `web` talks to `trident-lsp`, which calls `trident-cor
   - `diagrams/class/`: class content. `vocab.rs` is every keyword, arrow and layout with its docs. `parse.rs` builds a lossless tree (`cst.rs`). `build.rs` resolves it into `model.rs` and a symbol table. `measure.rs`, `layout/` and `route.rs` produce the scene. `edit.rs` and `format.rs` return minimal text edits. `ide/` answers the editor.
   - `scene.rs`: the generic drawing the canvas renders. `api.rs`: the public inputs and outputs.
 - **`trident-lsp`** (`crates/lsp/src`): `server.rs` turns JSON-RPC messages into core calls, with no transport. `language.rs` holds the editor requests. `worker.rs` runs it in a browser Web Worker. A stdio binary for VS Code would be one more small file.
+- **`trident-cli`** (`crates/cli/src`): `main.rs` lists the subcommands, one module each (`render.rs`). `svg.rs` draws a scene like the canvas's export, with the colours in `theme.rs` copied from `web/src/index.css`. `png.rs` rasterizes it with resvg and the fonts in `crates/cli/fonts`.
 - **`web/src`**: `lsp/` (worker and client), `editor/` (Monaco models are the only copy of each document's text, plus providers and formatting), `canvas/` (scene store, SVG views, drag and resize, export), `documents/` (the document list and its menu), `ui/` (shared components and theme).
 
 TypeScript types for everything that crosses the worker boundary are generated from Rust by tsify into `web/wasm/trident.d.ts`.

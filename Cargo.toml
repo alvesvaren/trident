@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/lsp"]
+members = ["crates/core", "crates/lsp", "crates/cli"]
 
 [workspace.package]
 edition = "2024"
@@ -16,6 +16,9 @@ tsify = { version = "0.5.8", default-features = false, features = ["js"] }
 wasm-bindgen = "0.2.130"
 console_error_panic_hook = "0.1.7"
 insta = { version = "1.49.0", features = ["json"] }
+clap = { version = "4.6.10", features = ["derive"] }
+resvg = { version = "0.50.0", default-features = false, features = ["text"] }
+anyhow = "1.0.105"
 
 [profile.release]
 lto = true

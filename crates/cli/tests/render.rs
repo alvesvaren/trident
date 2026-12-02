@@ -1,0 +1,112 @@
+//! Runs the `trd` binary as a user would.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+fn trd(args: &[&str], stdin: Option<&str>) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_trd"))
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("run trd");
+    child.stdin.take().unwrap().write_all(stdin.unwrap_or_default().as_bytes()).unwrap();
+    child.wait_with_output().unwrap()
+}
+
+fn fixtures() -> Vec<PathBuf> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/diagrams");
+    let mut files: Vec<PathBuf> =
+        std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "trd")).collect();
+    files.sort();
+    files
+}
+
+fn png_size(png: &[u8]) -> (u32, u32) {
+    assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n", "not a PNG");
+    let be = |i: usize| u32::from_be_bytes(png[i..i + 4].try_into().unwrap());
+    (be(16), be(20))
+}
+
+fn out_dir(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn every_fixture_renders_to_png_and_svg() {
+    let dir = out_dir("fixtures");
+    for file in fixtures() {
+        let stem = file.file_stem().unwrap().to_string_lossy();
+        for ext in ["png", "svg"] {
+            let out = dir.join(format!("{stem}.{ext}"));
+            let result = trd(&["render", file.to_str().unwrap(), out.to_str().unwrap()], None);
+            assert!(result.status.success(), "{stem}.{ext}: {}", String::from_utf8_lossy(&result.stderr));
+            let bytes = std::fs::read(&out).unwrap();
+            match ext {
+                "png" => _ = png_size(&bytes),
+                _ => assert!(bytes.starts_with(b"<svg"), "{stem}.svg is not an SVG"),
+            }
+        }
+    }
+}
+
+#[test]
+fn output_defaults_to_the_input_with_a_png_extension() {
+    let dir = out_dir("default-output");
+    let input = dir.join("diagram.trd");
+    std::fs::write(&input, "class A\nA --> B\n").unwrap();
+    let result = trd(&["render", input.to_str().unwrap()], None);
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    png_size(&std::fs::read(dir.join("diagram.png")).unwrap());
+}
+
+#[test]
+fn scale_multiplies_the_image_size() {
+    let src = "class A\nA --> B\n";
+    let one = png_size(&trd(&["render", "-", "-", "--scale", "1"], Some(src)).stdout);
+    let three = png_size(&trd(&["render", "-", "-", "--scale", "3"], Some(src)).stdout);
+    assert_eq!(three, (one.0 * 3, one.1 * 3));
+}
+
+#[test]
+fn format_flag_overrides_the_extension() {
+    let result = trd(&["render", "-", "-", "--format", "svg", "--theme", "dark"], Some("class A\n"));
+    let svg = String::from_utf8(result.stdout).unwrap();
+    assert!(svg.starts_with("<svg"));
+    assert!(svg.contains("#171717"), "dark canvas colour");
+}
+
+#[test]
+fn transparent_leaves_out_the_background() {
+    let opaque = String::from_utf8(trd(&["render", "-", "-", "-f", "svg"], Some("class A\n")).stdout).unwrap();
+    let clear = String::from_utf8(trd(&["render", "-", "-", "-f", "svg", "--transparent"], Some("class A\n")).stdout).unwrap();
+    assert!(opaque.contains("#f5f5f5"));
+    assert!(!clear.contains("#f5f5f5"));
+}
+
+#[test]
+fn diagnostics_go_to_stderr_and_the_rest_still_renders() {
+    let result = trd(&["render", "-", "-"], Some("clas Foo\nA --> B\n"));
+    assert!(result.status.success());
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("<stdin>:1:1: error[unknown-keyword]"), "{stderr}");
+    png_size(&result.stdout);
+}
+
+#[test]
+fn stdin_needs_an_output() {
+    let result = trd(&["render", "-"], Some("class A\n"));
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("output path"));
+}
+
+#[test]
+fn a_missing_file_is_an_error() {
+    let result = trd(&["render", "does-not-exist.trd", "-"], None);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("does-not-exist.trd"));
+}

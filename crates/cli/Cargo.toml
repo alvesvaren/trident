@@ -1,0 +1,17 @@
+[package]
+name = "trident-cli"
+version = "0.1.0"
+description = "The `trd` command line: renders Trident files to SVG and PNG"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "trd"
+path = "src/main.rs"
+
+[dependencies]
+trident-core.workspace = true
+clap.workspace = true
+resvg.workspace = true
+anyhow.workspace = true
