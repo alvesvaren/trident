@@ -1,0 +1,20 @@
+[package]
+name = "trident-cli"
+version = "0.1.0"
+description = "The `trd` command line: render, check, format, a stdio language server and shell completions"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "trd"
+path = "src/main.rs"
+
+[dependencies]
+trident-core.workspace = true
+trident-lsp.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+clap_complete.workspace = true
+resvg.workspace = true
+anyhow.workspace = true

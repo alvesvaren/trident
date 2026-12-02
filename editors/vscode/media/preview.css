@@ -1,0 +1,37 @@
+@font-face {
+  font-family: "Fira Code";
+  src: url("./FiraCode-VF.woff2") format("woff2");
+  font-weight: 300 700;
+}
+
+body {
+  margin: 0;
+  padding: 16px;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-editor-foreground);
+}
+
+#diagram {
+  cursor: zoom-in;
+}
+
+#diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+#diagram.actual {
+  cursor: zoom-out;
+}
+
+#diagram.actual svg {
+  max-width: none;
+}
+
+#error {
+  color: var(--vscode-errorForeground);
+  font-family: var(--vscode-editor-font-family);
+  white-space: pre-wrap;
+}

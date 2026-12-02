@@ -1,5 +1,5 @@
 //! The language server, independent of transport: JSON-RPC messages in, messages out. The
-//! Web Worker binding and a future stdio binary only move messages to and from [`Server::handle`].
+//! Web Worker binding and `trd lsp` (stdio) only move messages to and from [`Server::handle`].
 
 use std::collections::HashMap;
 

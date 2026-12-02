@@ -1,0 +1,119 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Trident",
+  "scopeName": "source.trident",
+  "patterns": [
+    {
+      "include": "#comment"
+    },
+    {
+      "name": "keyword.other.header.trident",
+      "match": "^\\s*(classDiagram)\\b"
+    },
+    {
+      "include": "#directive"
+    },
+    {
+      "comment": "A member line inside a body: `+ id: string`, or `---` between members.",
+      "match": "^\\s*(---+)\\s*(?=$|%%)",
+      "captures": {
+        "1": {
+          "name": "punctuation.separator.members.trident"
+        }
+      }
+    },
+    {
+      "match": "^\\s*([+\\-#])\\s*([^%\\n{}]*)",
+      "captures": {
+        "1": {
+          "name": "storage.modifier.visibility.trident"
+        },
+        "2": {
+          "name": "variable.other.member.trident"
+        }
+      }
+    },
+    {
+      "comment": "Relation: `From --> To : label`",
+      "match": "([*_~\\\\]*[A-Za-z0-9_][A-Za-z0-9_*~\\\\]*)\\s*(<\\|--|--\\|>|<\\|\\.\\.|\\.\\.\\|>|<--|-->|<\\.\\.|\\.\\.>|\\(--|--\\)|\\*--|--\\*|o--|--o|---|\\.\\.)\\s*([*_~\\\\]*[A-Za-z0-9_][A-Za-z0-9_*~\\\\]*)(?:\\s*(:)\\s*([^%\\n]*?))?(?=\\s*(?:%%|$))",
+      "captures": {
+        "1": {
+          "name": "entity.name.type.trident"
+        },
+        "2": {
+          "name": "keyword.operator.arrow.trident"
+        },
+        "3": {
+          "name": "entity.name.type.trident"
+        },
+        "4": {
+          "name": "punctuation.separator.label.trident"
+        },
+        "5": {
+          "name": "string.unquoted.label.trident"
+        }
+      }
+    },
+    {
+      "comment": "Declaration: `abstract class Name \"Label\"`",
+      "match": "\\b((?:(?:abstract|static|sealed|final|weak|identifying)\\s+)*)(class|interface|enum|struct|record|trait|object|node|rectangle|circle|diamond|triangle)\\s+([*_~\\\\]*[A-Za-z0-9_][A-Za-z0-9_*~\\\\]*)",
+      "captures": {
+        "1": {
+          "name": "storage.modifier.trident"
+        },
+        "2": {
+          "name": "storage.type.trident"
+        },
+        "3": {
+          "name": "entity.name.type.trident"
+        }
+      }
+    },
+    {
+      "match": "\\b(group)\\b(?:\\s+([*_~\\\\]*[A-Za-z0-9_][A-Za-z0-9_*~\\\\]*))?",
+      "captures": {
+        "1": {
+          "name": "keyword.other.group.trident"
+        },
+        "2": {
+          "name": "entity.name.type.trident"
+        }
+      }
+    },
+    {
+      "include": "#string"
+    },
+    {
+      "name": "punctuation.section.block.trident",
+      "match": "[{}]"
+    },
+    {
+      "name": "constant.numeric.trident",
+      "match": "-?\\b\\d+(\\.\\d+)?\\b"
+    }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.percentage.trident",
+      "match": "%%.*$"
+    },
+    "string": {
+      "name": "string.quoted.double.trident",
+      "match": "\"[^\"\\n]*\""
+    },
+    "directive": {
+      "match": "(@[A-Za-z_]\\w*)\\s*(?:(:)\\s*(\\(\\s*-?\\d+(?:\\.\\d+)?\\s*,\\s*-?\\d+(?:\\.\\d+)?\\s*\\)|-?\\d+(?:\\.\\d+)?|[A-Za-z_]\\w*))?",
+      "captures": {
+        "1": {
+          "name": "entity.other.attribute-name.directive.trident"
+        },
+        "2": {
+          "name": "punctuation.separator.key-value.trident"
+        },
+        "3": {
+          "name": "constant.other.directive-value.trident"
+        }
+      }
+    }
+  }
+}

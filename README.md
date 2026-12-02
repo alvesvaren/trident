@@ -97,6 +97,57 @@ Every directional arrow has a reversed form, such as `<--`, `<|--` or `--*`. Rel
 - Zoom, pan (middle button anywhere, or left button on the background), fit, and light or dark theme.
 - Export SVG, or PNG at 1x, 2x or 5x.
 
+### Command line
+
+`trd` works on diagrams without the editor:
+
+```sh
+cargo install --path crates/cli
+trd render diagram.trd                    # writes diagram.png
+trd render diagram.trd -o out.svg --theme dark --background
+trd render diagram.trd --watch            # renders again on every save
+cat diagram.trd | trd render - --scale 4 > out.png
+trd check docs/                           # fails if any .trd file has errors
+trd fmt docs/                             # formats every .trd file in place
+trd fmt --check docs/                     # fails if any file is not formatted
+trd lsp                                   # the language server, over stdio
+trd completions zsh                       # a tab-completion script for your shell
+```
+
+**`render`**: the output defaults to the input with the format's extension, or stdout when reading stdin. The format follows the `-o` path's extension, `--format` overrides it, and PNG is the fallback. `--scale` sets pixels per diagram unit (default 2). The background is transparent unless `--background` fills it with the theme's canvas colour. `--watch` keeps rendering whenever the file changes, replacing the image in one step so a viewer never reads half of it. Like the canvas, lines that fail to parse are left out and the rest still renders. The PNG uses an embedded Fira Code, so it looks the same on every machine.
+
+**`check`** and **`fmt`** take files, directories (searched for `.trd` files, skipping hidden ones) or `-` for stdin. `check` exits 1 on errors, and on warnings too with `--deny-warnings`. `fmt` is the editor's Format: it rewrites only files that change, and `fmt -` writes to stdout. Every command prints diagnostics to stderr as `file:line:column: severity[code]: message`.
+
+**`lsp`** is the same server the web editor runs, with completion, hover, diagnostics, quick fixes, rename and formatting, for any editor that speaks LSP.
+
+**`completions`** prints a tab-completion script for `bash`, `zsh`, `fish`, `elvish` or `powershell`. It completes subcommands, flags and `--theme`/`--format` values, and only suggests `.trd` files (and directories) where a diagram goes. The script asks `trd` on every tab, so source it on shell startup instead of saving it to a file, and it stays in step with the installed `trd`:
+
+```sh
+source <(trd completions bash)            # ~/.bashrc
+source <(trd completions zsh)             # ~/.zshrc, after compinit
+trd completions fish | source             # ~/.config/fish/config.fish
+```
+
+### Editors
+
+`trd` must be installed and on `PATH` (see above) for both extensions; they start `trd lsp` for `.trd` files.
+
+- **VS Code**: build and install the extension from `editors/vscode`:
+  ```sh
+  cd editors/vscode && pnpm install && pnpm package
+  code --install-extension trident.vsix
+  ```
+  **Trident: Open Preview to the Side** (`Ctrl+K V`, or the button in the editor title) shows the diagram live beside the code, in the editor's light or dark theme; click it to switch between fit and actual size. ` ```trd ` blocks in Markdown files are drawn in VS Code's Markdown preview. `trident.server.path` points at another `trd`.
+- **Zed**: run **zed: install dev extension** and choose `editors/zed`. Zed extensions cannot add views, so the preview is a task: **task: spawn** → **trd: preview** runs `trd render --watch` on the open file, and the PNG beside it opens in Zed's image viewer. `lsp.trd.binary.path` in the settings points at another `trd`.
+- **Neovim** (0.11 or later):
+  ```lua
+  vim.filetype.add({ extension = { trd = "trident" } })
+  vim.lsp.config("trident", { cmd = { "trd", "lsp" }, filetypes = { "trident" } })
+  vim.lsp.enable("trident")
+  ```
+
+Highlighting comes from a TextMate grammar in VS Code and a Tree-sitter grammar (`editors/tree-sitter-trident`) in Zed, until the server's semantic tokens take over where the editor supports them. Zed fetches the grammar from GitHub at the commit named by `rev` in `editors/zed/extension.toml`, so after changing `grammar.js`, run `tree-sitter generate`, commit, and move `rev` to that commit.
+
 ## Developing
 
 You need Rust (the version in `rust-toolchain.toml`), `wasm-pack`, Node 24 and pnpm.
@@ -115,6 +166,7 @@ Checks:
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
+cd editors/tree-sitter-trident && tree-sitter generate && tree-sitter test
 cd web && pnpm lint && pnpm test && pnpm build
 cd e2e && pnpm install --ignore-workspace && pnpm exec playwright test
 ```
@@ -126,19 +178,22 @@ To compare layouts outside the browser, run `cargo run --release --example layou
 ```
 crates/core   trident-core   the language as pure functions: source text in, data out
 crates/lsp    trident-lsp    a language server: documents by URI, LSP plus trident/scene and trident/canvasEdit
+crates/cli    trident-cli    the `trd` command line: render, check, format, the language server over stdio, and shell completions
+editors/                     a Tree-sitter grammar, and VS Code and Zed extensions that start `trd lsp`
 web/                         React app: an LSP client with a canvas
 fixtures/                    acceptance corpus (see fixtures/README.md)
 e2e/                         Playwright tests of the app
 ```
 
-Dependencies run one way: `web` talks to `trident-lsp`, which calls `trident-core`. The core knows nothing about LSP or WASM.
+Dependencies run one way: `web` talks to `trident-lsp`, which calls `trident-core`. `trident-cli` calls `trident-core` directly, and runs `trident-lsp` for `trd lsp`. The core knows nothing about LSP or WASM.
 
 - **`trident-core`** (`crates/core/src`)
   - `lib.rs`: `analyze`, `scene`, `edit`, `format`, and the editor queries (hover, completion, rename and so on).
   - `syntax/`: shared by every diagram kind. Lines and tokens, markup, positions (`LineIndex` converts to editor positions), diagnostics, line diffs.
   - `diagrams/class/`: class content. `vocab.rs` is every keyword, arrow and layout with its docs. `parse.rs` builds a lossless tree (`cst.rs`). `build.rs` resolves it into `model.rs` and a symbol table. `measure.rs`, `layout/` and `route.rs` produce the scene. `edit.rs` and `format.rs` return minimal text edits. `ide/` answers the editor.
   - `scene.rs`: the generic drawing the canvas renders. `api.rs`: the public inputs and outputs.
-- **`trident-lsp`** (`crates/lsp/src`): `server.rs` turns JSON-RPC messages into core calls, with no transport. `language.rs` holds the editor requests. `worker.rs` runs it in a browser Web Worker. A stdio binary for VS Code would be one more small file.
+- **`trident-lsp`** (`crates/lsp/src`): `server.rs` turns JSON-RPC messages into core calls, with no transport. `language.rs` holds the editor requests. `worker.rs` runs it in a browser Web Worker, and `trd lsp` runs it over stdio.
+- **`trident-cli`** (`crates/cli/src`): `main.rs` lists the subcommands, one module each (`render.rs`, `check.rs`, `fmt.rs`, `lsp.rs`, `completions.rs`), with `files.rs` for what they share. `svg.rs` draws a scene like the canvas's export, with the colours in `theme.rs` copied from `web/src/index.css`. `png.rs` rasterizes it with resvg and the fonts in `crates/cli/fonts`.
 - **`web/src`**: `lsp/` (worker and client), `editor/` (Monaco models are the only copy of each document's text, plus providers and formatting), `canvas/` (scene store, SVG views, drag and resize, export), `documents/` (the document list and its menu), `ui/` (shared components and theme).
 
 TypeScript types for everything that crosses the worker boundary are generated from Rust by tsify into `web/wasm/trident.d.ts`.

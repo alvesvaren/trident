@@ -1,0 +1,24 @@
+[
+  {
+    "label": "trd: preview $ZED_STEM",
+    "command": "trd",
+    "args": ["render", "$ZED_FILE", "--watch"],
+    "allow_concurrent_runs": false,
+    "reveal": "no_focus",
+    "hide": "never"
+  },
+  {
+    "label": "trd: preview $ZED_STEM (dark)",
+    "command": "trd",
+    "args": ["render", "$ZED_FILE", "--watch", "--theme", "dark"],
+    "allow_concurrent_runs": false,
+    "reveal": "no_focus",
+    "hide": "never"
+  },
+  {
+    "label": "trd: check $ZED_FILENAME",
+    "command": "trd",
+    "args": ["check", "$ZED_FILE"],
+    "reveal": "no_focus"
+  }
+]
