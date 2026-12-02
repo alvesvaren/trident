@@ -72,7 +72,7 @@ export function ItemView({ item, interactive, onPointerDown, onHandlePointerDown
   const stroke = `var(--color-${tone}-border)`;
   const draggable = interactive && item.caps.movable;
   const groupLabel = isGroup ? item.lines[0] : undefined;
-  const labelWidth = groupLabel ? groupLabel.runs.map(r => r.text).join("").length * groupLabel.size * 0.6 + 2 * GROUP_LABEL_PAD : 0;
+  const labelWidth = groupLabel ? groupLabel.width + 2 * GROUP_LABEL_PAD : 0;
 
   return (
     <g
