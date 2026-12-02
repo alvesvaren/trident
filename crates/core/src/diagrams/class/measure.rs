@@ -8,8 +8,8 @@ use crate::syntax::markup::{StyledSpan, TextStyle, parse_inline, plain_text, run
 use super::model::Node;
 use super::vocab::NodeKind;
 
-/// Fira Code's advance width, as a fraction of the font size.
-const ADVANCE: f64 = 0.6;
+/// Fira Code's advance width, as a fraction of the font size: 1200 units on a 1950-unit em, at every weight.
+const ADVANCE: f64 = 1200.0 / 1950.0;
 const PADDING: f64 = 8.0;
 const LINE_HEIGHT: f64 = 14.0;
 const STEREOTYPE_SIZE: f64 = 10.0;
@@ -45,6 +45,7 @@ pub fn group_label(name: &str) -> TextLine {
         x: 14.0,
         y: 4.0,
         size: GROUP_LABEL_SIZE,
+        width: text_width(name, GROUP_LABEL_SIZE),
         bold: false,
         anchor: Anchor::Start,
         runs: vec![Run { text: name.to_string(), italic: false, underline: Underline::None }],
@@ -91,12 +92,14 @@ fn class(node: &Node) -> Measured {
         node.modifiers.iter().map(String::as_str).chain(node.kind.stereotype()).map(|s| format!("«{s}»")).collect();
     if !stereotypes.is_empty() {
         let text = stereotypes.join(" ");
-        widest = widest.max(text_width(&text, STEREOTYPE_SIZE));
+        let width = text_width(&text, STEREOTYPE_SIZE);
+        widest = widest.max(width);
         lines.push(TextLine {
             role: TextRole::Stereotype,
             x: 0.0,
             y: top + 10.0,
             size: STEREOTYPE_SIZE,
+            width,
             bold: false,
             anchor: Anchor::Middle,
             runs: vec![Run { text, italic: true, underline: Underline::None }],
@@ -105,12 +108,14 @@ fn class(node: &Node) -> Measured {
     }
 
     let title = title_runs(node);
-    widest = widest.max(runs_width(&title, TITLE_SIZE));
+    let width = runs_width(&title, TITLE_SIZE);
+    widest = widest.max(width);
     lines.push(TextLine {
         role: TextRole::Title,
         x: PADDING,
         y: top + 12.0,
         size: TITLE_SIZE,
+        width,
         bold: true,
         anchor: Anchor::Start,
         runs: title,
@@ -124,12 +129,14 @@ fn class(node: &Node) -> Measured {
             rules.push(top + LINE_HEIGHT / 2.0);
         } else {
             let spans = parse_inline(member);
-            widest = widest.max(text_width(&plain_text(&spans), BODY_SIZE));
+            let width = text_width(&plain_text(&spans), BODY_SIZE);
+            widest = widest.max(width);
             lines.push(TextLine {
                 role: TextRole::Body,
                 x: PADDING,
                 y: top + 11.0,
                 size: BODY_SIZE,
+                width,
                 bold: false,
                 anchor: Anchor::Start,
                 runs: runs(spans),
@@ -162,7 +169,8 @@ fn shape(node: &Node) -> Measured {
         }
         _ => Size::new((text + 32.0).max(64.0), 40.0),
     };
-    let line = TextLine { role: TextRole::Title, x: 0.0, y: 0.0, size: SHAPE_LABEL_SIZE, bold: false, anchor: Anchor::Middle, runs };
+    let line =
+        TextLine { role: TextRole::Title, x: 0.0, y: 0.0, size: SHAPE_LABEL_SIZE, width: text, bold: false, anchor: Anchor::Middle, runs };
     Measured { size: Size::new(size.w.ceil(), size.h.ceil()), lines: vec![line], rules: Vec::new() }
 }
 

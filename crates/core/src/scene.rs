@@ -100,6 +100,8 @@ pub struct TextLine {
     pub x: f64,
     pub y: f64,
     pub size: f64,
+    /// The rendered width, so the canvas never measures text itself.
+    pub width: f64,
     pub bold: bool,
     pub anchor: Anchor,
     pub runs: Vec<Run>,
