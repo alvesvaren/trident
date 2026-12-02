@@ -39,6 +39,12 @@ pub struct Input<'a> {
     /// Where the free boxes would be if nothing were fixed. Used as the starting point
     /// so that locking (dragging) one box leaves the rest of the layout where it was.
     pub initial: Option<&'a [V2]>,
+    /// Boxes that represent child groups (never peeled off as satellites).
+    pub is_group: &'a [bool],
+    /// Dimensionless fixed external anchor points used to orient a group toward outside edges.
+    pub is_virtual: &'a [bool],
+    /// Whether `initial` acts as a tether (drag stability) rather than just a warm start.
+    pub tether_to_initial: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -88,6 +94,12 @@ const UNTANGLE_BUDGET: usize = 2_000_000;
 const THROUGH_INSET: f64 = 0.8;
 /// Clearance an edge should keep from boxes it passes by.
 const NEAR_MARGIN: f64 = 14.0;
+/// Cap on per-edge multiplicity when weighting crossings and through-box conflicts.
+const MAX_CONFLICT_WEIGHT: usize = 8;
+/// How strongly virtual external ports pull in stress relative to internal edges.
+const PORT_STRESS_SCALE: f64 = 0.30;
+/// Preferred width-to-height ratio when orienting components or packing rows.
+const TARGET_ASPECT: f64 = 1.3;
 
 /// What is wrong around one node.
 #[derive(Debug, Clone, Copy, Default)]
@@ -127,7 +139,23 @@ pub fn layout(input: &Input, params: &Params) -> Vec<V2> {
             }
         }
     }
-    engine.run(input.initial.is_some());
+    engine.run(input.initial.is_some() && input.tether_to_initial);
+    engine.pos
+}
+
+/// Settle positions starting from `input.initial` after child groups changed size: runs
+/// direction-aware stress majorization (preserving the existing relative arrangement),
+/// quick guarded untangling, packing of any disconnected components, and overlap relaxation.
+pub fn settle(input: &Input, params: &Params) -> Vec<V2> {
+    let mut engine = Engine::new(input, params);
+    if let Some(initial) = input.initial {
+        for (v, &p) in initial.iter().enumerate().take(engine.n) {
+            if engine.is_free(v) {
+                engine.pos[v] = p;
+            }
+        }
+    }
+    engine.settle();
     engine.pos
 }
 
@@ -136,10 +164,17 @@ struct Engine<'a> {
     n: usize,
     half: Vec<V2>,
     fixed: Vec<Option<V2>>,
+    is_group: Vec<bool>,
+    is_virtual: Vec<bool>,
+    tether_to_initial: bool,
     nbrs: Vec<Vec<usize>>,
     edges: Vec<(usize, usize)>,
     /// Clearance of every neighbour in `nbrs`, in the same order.
     nbr_clearance: Vec<Vec<f64>>,
+    /// Edge multiplicity of every neighbour in `nbrs`, in the same order.
+    nbr_weight: Vec<Vec<usize>>,
+    /// Edge multiplicity of every edge in `edges`.
+    edge_weight: Vec<usize>,
     downward: Vec<(usize, usize)>,
     /// For satellites: the node they hang off.
     anchor: Vec<Option<usize>>,
@@ -153,6 +188,7 @@ struct Engine<'a> {
     // The "scene" conflicts are counted against: which nodes and edges exist right now.
     active: Vec<bool>,
     scene_edges: Vec<(usize, usize)>,
+    scene_edge_weights: Vec<usize>,
     incident: Vec<Vec<usize>>,
     /// Energy evaluations spent on the current component.
     evaluations: usize,
@@ -184,29 +220,34 @@ impl<'a> Engine<'a> {
     fn new(input: &Input, p: &'a Params) -> Self {
         let n = input.sizes.len();
         let half: Vec<V2> = input.sizes.iter().map(|&(w, h)| V2::new(w / 2.0, h / 2.0)).collect();
+        let is_group: Vec<bool> = if input.is_group.len() == n { input.is_group.to_vec() } else { vec![false; n] };
+        let is_virtual: Vec<bool> = if input.is_virtual.len() == n { input.is_virtual.to_vec() } else { vec![false; n] };
 
-        // Parallel edges between two boxes share the largest clearance among them.
-        let mut clearance: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+        // Parallel edges between two boxes share the largest clearance among them and track multiplicity.
+        let mut edge_info: BTreeMap<(usize, usize), (f64, usize)> = BTreeMap::new();
         for (&(a, b), &c) in input.edges.iter().zip(input.clearance) {
             if a != b && a < n && b < n {
-                let entry = clearance.entry((a.min(b), a.max(b))).or_insert(0.0);
-                *entry = entry.max(c);
+                let entry = edge_info.entry((a.min(b), a.max(b))).or_insert((0.0, 0));
+                entry.0 = entry.0.max(c);
+                entry.1 += 1;
             }
         }
         let mut nbrs = vec![Vec::new(); n];
-        for &(a, b) in clearance.keys() {
+        for &(a, b) in edge_info.keys() {
             nbrs[a].push(b);
             nbrs[b].push(a);
         }
         for list in &mut nbrs {
             list.sort_unstable();
         }
-        let nbr_clearance: Vec<Vec<f64>> = (0..n).map(|a| nbrs[a].iter().map(|&b| clearance[&(a.min(b), a.max(b))]).collect()).collect();
+        let nbr_clearance: Vec<Vec<f64>> = (0..n).map(|a| nbrs[a].iter().map(|&b| edge_info[&(a.min(b), a.max(b))].0).collect()).collect();
+        let nbr_weight: Vec<Vec<usize>> = (0..n).map(|a| nbrs[a].iter().map(|&b| edge_info[&(a.min(b), a.max(b))].1).collect()).collect();
         let edges: Vec<(usize, usize)> = (0..n).flat_map(|a| nbrs[a].iter().filter(move |&&b| a < b).map(move |&b| (a, b))).collect();
+        let edge_weight: Vec<usize> = edges.iter().map(|&(a, b)| edge_info[&(a, b)].1).collect();
 
         let anchor: Vec<Option<usize>> = (0..n)
             .map(|i| match nbrs[i].as_slice() {
-                [a] if input.fixed[i].is_none() && nbrs[*a].len() > 1 => Some(*a),
+                [a] if !is_group[i] && !is_virtual[i] && !is_virtual[*a] && input.fixed[i].is_none() && nbrs[*a].len() > 1 => Some(*a),
                 _ => None,
             })
             .collect();
@@ -225,8 +266,12 @@ impl<'a> Engine<'a> {
             .collect();
         let halo = (0..n)
             .map(|i| {
+                if is_virtual[i] {
+                    return 0.0;
+                }
                 // Busy nodes need room around them to keep their edges apart.
-                let busy = 6.0 * nbrs[i].len().saturating_sub(3) as f64;
+                let real_deg = nbrs[i].iter().filter(|&&u| !is_virtual[u]).count();
+                let busy = 6.0 * real_deg.saturating_sub(3) as f64;
                 let sats = &satellites[i];
                 if sats.is_empty() {
                     return busy;
@@ -242,9 +287,14 @@ impl<'a> Engine<'a> {
             n,
             half,
             fixed: input.fixed.to_vec(),
+            is_group,
+            is_virtual,
+            tether_to_initial: input.tether_to_initial,
             nbrs,
             edges,
             nbr_clearance,
+            nbr_weight,
+            edge_weight,
             downward: input.downward.to_vec(),
             anchor,
             satellites,
@@ -253,6 +303,7 @@ impl<'a> Engine<'a> {
             pos: input.fixed.iter().map(|f| f.unwrap_or_default()).collect(),
             active: vec![false; n],
             scene_edges: Vec::new(),
+            scene_edge_weights: Vec::new(),
             incident: vec![Vec::new(); n],
             evaluations: 0,
             initial: input.initial.map(<[V2]>::to_vec),
@@ -268,10 +319,10 @@ impl<'a> Engine<'a> {
         self.fixed[i].is_none()
     }
 
-    fn run(&mut self, has_initial: bool) {
+    fn run(&mut self, tethered: bool) {
         let components = self.core_components();
         for core in &components {
-            if has_initial && core.iter().all(|&v| self.is_free(v)) {
+            if tethered && core.iter().all(|&v| self.is_free(v)) {
                 continue; // Nothing fixed here: it would come out exactly as it starts.
             }
             self.layout_core(core);
@@ -285,7 +336,39 @@ impl<'a> Engine<'a> {
                 all
             })
             .collect();
-        if !has_initial {
+        if !tethered {
+            self.separate_port_components(&full);
+            self.pack(&full);
+        }
+        self.relax();
+    }
+
+    /// Re-settle from current positions after box sizes changed, keeping the relative topology.
+    fn settle(&mut self) {
+        let components = self.core_components();
+        for core in &components {
+            if core.len() > 1 {
+                self.evaluations = 0;
+                self.set_scene(core);
+                let mut dist = self.ideal_distances(core, true);
+                // Pull boxes tightly into their updated sizes without flipping topology.
+                self.stress(core, &mut dist, 80, false);
+                let improved = self.untangle(core, &dist);
+                if improved {
+                    self.stress(core, &mut dist, 30, true);
+                }
+            }
+            self.place_satellites(core);
+        }
+        let full: Vec<Vec<usize>> = components
+            .iter()
+            .map(|core| {
+                let mut all: Vec<usize> = core.iter().flat_map(|&c| std::iter::once(c).chain(self.satellites[c].iter().copied())).collect();
+                all.sort_unstable();
+                all
+            })
+            .collect();
+        if !self.fixed.iter().any(Option::is_some) {
             self.pack(&full);
         }
         self.relax();
@@ -323,6 +406,7 @@ impl<'a> Engine<'a> {
     // ------------------------------------------------------------------
 
     fn layout_core(&mut self, core: &[usize]) {
+        self.evaluations = 0;
         let has_fixed = core.iter().any(|&v| !self.is_free(v));
         if core.len() == 1 {
             return; // Either fixed already, or placed at the origin and packed later.
@@ -330,7 +414,7 @@ impl<'a> Engine<'a> {
 
         let mut dist = self.ideal_distances(core, false);
         self.set_scene(core);
-        if has_fixed {
+        if has_fixed && self.tether_to_initial {
             // Start from where the boxes already are (the unlocked layout, when known) or
             // grow outwards from the fixed boxes, whichever untangles better. Ties keep
             // the boxes where they were.
@@ -351,6 +435,34 @@ impl<'a> Engine<'a> {
                 }
                 self.tether = tether;
             }
+        } else if has_fixed {
+            // Virtual-port refinement: try the best-aligned orthogonal orientation of the
+            // initial layout alongside growing inward from the fixed ports.
+            let mut best: Option<(usize, f64, Vec<V2>)> = None;
+            let mut starts = self.oriented_initial_starts(core);
+            self.init_around_fixed(core, &dist);
+            starts.push(core.iter().map(|&v| self.pos[v]).collect());
+            for start in starts {
+                for (&v, &p) in core.iter().zip(&start) {
+                    if self.is_free(v) {
+                        self.pos[v] = p;
+                    }
+                }
+                self.stress(core, &mut dist, 60, false);
+                let tangle = self.tangle(core);
+                let plen = self.port_edge_length(core);
+                let better = best.as_ref().is_none_or(|&(bt, bp, _)| tangle < bt || (tangle == bt && plen < bp - 1e-6));
+                if better {
+                    best = Some((tangle, plen, core.iter().map(|&v| self.pos[v]).collect()));
+                }
+            }
+            for (&v, &p) in core.iter().zip(&best.unwrap().2) {
+                if self.is_free(v) {
+                    self.pos[v] = p;
+                }
+            }
+            self.stress(core, &mut dist, 80, false);
+            dist = self.ideal_distances(core, true);
         } else {
             // Stress only finds a local optimum, so try a few starting shapes and keep the
             // one that ends up least tangled. Ties go to the first, which keeps the
@@ -374,11 +486,12 @@ impl<'a> Engine<'a> {
                 self.pos[v] = p;
             }
             self.stress(core, &mut dist, 220, false);
-            self.orient(core);
+            self.orient(core, &mut dist);
             dist = self.ideal_distances(core, true);
         }
 
-        for _ in 0..3 {
+        let untangle_rounds = if core.iter().any(|&v| self.is_virtual[v]) { 2 } else { 3 };
+        for _ in 0..untangle_rounds {
             let improved = self.untangle(core, &dist);
             self.stress(core, &mut dist, 30, true);
             if !improved {
@@ -388,9 +501,73 @@ impl<'a> Engine<'a> {
         self.tether = None;
     }
 
+    /// Top orthogonal rotations/flips of `self.initial` that best align free nodes to their fixed ports.
+    fn oriented_initial_starts(&self, core: &[usize]) -> Vec<Vec<V2>> {
+        let Some(init) = &self.initial else {
+            return Vec::new();
+        };
+        let free: Vec<usize> = core.iter().copied().filter(|&v| self.is_free(v)).collect();
+        if free.len() < 2 {
+            return Vec::new();
+        }
+        let centroid = free.iter().fold(V2::default(), |acc, &v| acc + init[v]) * (1.0 / free.len() as f64);
+        let mut candidates: Vec<(f64, Vec<V2>)> = Vec::with_capacity(8);
+        for rot in 0..4 {
+            for flip_x in [false, true] {
+                let transform = |d: V2| {
+                    let d = if flip_x { V2::new(-d.x, d.y) } else { d };
+                    match rot {
+                        0 => d,
+                        1 => V2::new(-d.y, d.x),
+                        2 => V2::new(-d.x, -d.y),
+                        _ => V2::new(d.y, -d.x),
+                    }
+                };
+                let positions: Vec<V2> =
+                    core.iter().map(|&v| if self.is_free(v) { transform(init[v] - centroid) } else { self.pos[v] }).collect();
+                let pos_of = |v: usize| -> V2 {
+                    let idx = core.binary_search(&v).unwrap();
+                    positions[idx]
+                };
+                let mut score = 0.0;
+                for &v in &free {
+                    let pv = pos_of(v);
+                    for (k, &u) in self.nbrs[v].iter().enumerate() {
+                        if !self.is_free(u) && core.binary_search(&u).is_ok() {
+                            let d = pv - self.pos[u];
+                            score += (d.x * d.x + d.y * d.y) * (self.nbr_weight[v][k] as f64);
+                        }
+                    }
+                }
+                candidates.push((score, positions));
+            }
+        }
+        candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
+        candidates.into_iter().take(1).map(|(_, p)| p).collect()
+    }
+
+    /// Weighted total length of edges between free nodes and fixed/virtual ports in `core`.
+    fn port_edge_length(&self, core: &[usize]) -> f64 {
+        let mut total = 0.0;
+        for &v in core {
+            if !self.is_free(v) {
+                continue;
+            }
+            for (k, &u) in self.nbrs[v].iter().enumerate() {
+                if !self.is_free(u) {
+                    total += (self.pos[v] - self.pos[u]).len() * (self.nbr_weight[v][k] as f64);
+                }
+            }
+        }
+        total
+    }
+
     /// How far box `i` reaches from its centre. Along `dir` when the direction is known,
     /// else as far as a circle that stands in for the box, plus room for its surroundings.
     fn reach(&self, i: usize, dir: Option<V2>) -> f64 {
+        if self.is_virtual[i] {
+            return 0.0;
+        }
         dir.map_or(self.own_radius[i], |u| ray_exit(self.half[i], u)) + self.halo[i]
     }
 
@@ -412,11 +589,22 @@ impl<'a> Engine<'a> {
         let edge_len = |a: usize, k: usize| {
             let b = self.nbrs[a][k];
             let dir = self.direction(a, b, aware);
-            self.reach(a, dir) + self.reach(b, dir) + self.nbr_clearance[a][k]
+            if self.is_virtual[a] || self.is_virtual[b] {
+                // Keep hops through a shared virtual port compact so co-ported siblings sit together;
+                // direct (real, port) target distances are applied separately below.
+                let real = if self.is_virtual[a] { b } else { a };
+                self.reach(real, dir) + 16.0
+            } else {
+                self.reach(a, dir) + self.reach(b, dir) + self.nbr_clearance[a][k]
+            }
         };
 
         let mut d = vec![f64::INFINITY; m * m];
         for (si, &s) in core.iter().enumerate() {
+            if self.is_virtual[s] {
+                d[si * m + si] = 0.0;
+                continue;
+            }
             let row = &mut d[si * m..(si + 1) * m];
             let mut heap = BinaryHeap::new();
             row[si] = 0.0;
@@ -438,17 +626,72 @@ impl<'a> Engine<'a> {
                 }
             }
         }
-        // Non-adjacent boxes must at least clear each other.
+        // Symmetrize entries involving virtual ports (we skipped Dijkstra from virtual sources).
         for i in 0..m {
+            if !self.is_virtual[core[i]] {
+                continue;
+            }
             for j in 0..m {
-                if i != j {
+                if !self.is_virtual[core[j]] {
+                    d[i * m + j] = d[j * m + i];
+                }
+            }
+        }
+        // Direct (real, virtual) edges pull the real node to the perimeter at `r_outer - r_inner`.
+        for i in 0..m {
+            let vi = core[i];
+            if self.is_virtual[vi] {
+                continue;
+            }
+            for (k, &vj) in self.nbrs[vi].iter().enumerate() {
+                let j = local[vj];
+                if j != usize::MAX && self.is_virtual[vj] {
+                    let dir = self.direction(vi, vj, aware);
+                    let target = self.nbr_clearance[vi][k].max(self.reach(vi, dir) + 8.0);
+                    d[i * m + j] = target;
+                    d[j * m + i] = target;
+                }
+            }
+        }
+        // Non-adjacent real boxes must at least clear each other.
+        for i in 0..m {
+            if self.is_virtual[core[i]] {
+                continue;
+            }
+            for j in 0..m {
+                if i != j && !self.is_virtual[core[j]] {
                     let dir = self.direction(core[i], core[j], aware);
                     let min = self.reach(core[i], dir) + self.reach(core[j], dir) + self.p.gap;
                     d[i * m + j] = d[i * m + j].max(min);
                 }
             }
         }
-        let w = d.iter().map(|d| if *d > 0.0 { 1.0 / (d * d) } else { 0.0 }).collect();
+        let mut w = vec![0.0; m * m];
+        for i in 0..m {
+            let vi = core[i];
+            if self.is_virtual[vi] {
+                continue;
+            }
+            for j in 0..m {
+                if i == j {
+                    continue;
+                }
+                let vj = core[j];
+                let dij = d[i * m + j];
+                if !dij.is_finite() || dij <= 0.0 {
+                    continue;
+                }
+                if self.is_virtual[vj] {
+                    // Virtual ports only exert stress along direct edges so unrelated ports never distort the group.
+                    if let Ok(k) = self.nbrs[vi].binary_search(&vj) {
+                        w[i * m + j] = (PORT_STRESS_SCALE * (self.nbr_weight[vi][k] as f64).sqrt()) / (dij * dij);
+                    }
+                } else {
+                    let boost = self.nbrs[vi].binary_search(&vj).map_or(1.0, |k| (self.nbr_weight[vi][k] as f64).sqrt());
+                    w[i * m + j] = boost / (dij * dij);
+                }
+            }
+        }
         Distances { local, m, d, w }
     }
 
@@ -527,12 +770,24 @@ impl<'a> Engine<'a> {
         while !remaining.is_empty() {
             let ready: Vec<usize> =
                 remaining.iter().copied().filter(|&v| self.nbrs[v].iter().any(|&u| placed[u] && dist.local[u] != usize::MAX)).collect();
+            if ready.is_empty() {
+                break;
+            }
             for &v in &ready {
                 let around: Vec<usize> = self.nbrs[v].iter().copied().filter(|&u| placed[u] && dist.local[u] != usize::MAX).collect();
                 let center = around.iter().fold(V2::default(), |acc, &u| acc + self.pos[u]) * (1.0 / around.len() as f64);
                 let reach = around.iter().map(|&u| dist.get(u, v)).sum::<f64>() / around.len() as f64;
                 k += 1;
-                self.pos[v] = center + V2::from_angle(golden * k as f64) * reach;
+                let all_virtual = around.iter().all(|&u| self.is_virtual[u]);
+                if all_virtual && center.len() > 1e-6 {
+                    // Place nodes on the interior side of virtual perimeter ports.
+                    let inward = center * (-1.0 / center.len());
+                    let perp = V2::new(-inward.y, inward.x);
+                    let jitter = ((k % 7) as f64 - 3.0) * 6.0;
+                    self.pos[v] = center + inward * reach + perp * jitter;
+                } else {
+                    self.pos[v] = center + V2::from_angle(golden * k as f64) * reach;
+                }
             }
             for &v in &ready {
                 placed[v] = true;
@@ -544,7 +799,7 @@ impl<'a> Engine<'a> {
     /// Localized stress majorization (Gauss–Seidel). With `guarded`, a node's update is
     /// rejected when it would add crossings or run edges through boxes.
     fn stress(&mut self, core: &[usize], dist: &mut Distances, iterations: usize, guarded: bool) {
-        let scale = dist.d.iter().cloned().fold(0.0, f64::max).max(1.0);
+        let scale = dist.d.iter().copied().filter(|d| d.is_finite()).fold(0.0, f64::max).max(1.0);
         for iteration in 0..iterations {
             if iteration % REFRESH_EVERY == 0 {
                 *dist = self.ideal_distances(core, true);
@@ -560,12 +815,19 @@ impl<'a> Engine<'a> {
                     if u == v {
                         continue;
                     }
-                    let (d, w) = (dist.get(v, u), dist.weight(v, u));
+                    let w = dist.weight(v, u);
+                    if w <= 0.0 {
+                        continue;
+                    }
+                    let d = dist.get(v, u);
                     let delta = pv - self.pos[u];
                     let len = delta.len();
                     let dir = if len > 1e-9 { delta * (1.0 / len) } else { V2::from_angle((v * 31 + u) as f64) };
                     num = num + (self.pos[u] + dir * d) * w;
                     den += w;
+                }
+                if den <= 0.0 {
+                    continue;
                 }
                 if let Some(home) = self.tether.as_ref().map(|t| t[v]) {
                     // Pull towards where the box used to be, so it only moves as far as needed.
@@ -593,9 +855,10 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Rotate the principal axis horizontal; flip so inheritance points down and
-    /// earlier-declared nodes end up top-left.
-    fn orient(&mut self, nodes: &[usize]) {
+    /// Align the principal axis horizontally or vertically to avoid overly wide ribbons
+    /// (especially when arranging wide child groups), then flip so inheritance points down
+    /// and earlier-declared nodes end up top-left.
+    fn orient(&mut self, nodes: &[usize], dist: &mut Distances) {
         let count = nodes.len() as f64;
         let centroid = nodes.iter().fold(V2::default(), |acc, &v| acc + self.pos[v]) * (1.0 / count);
         let (mut cxx, mut cyy, mut cxy) = (0.0, 0.0, 0.0);
@@ -613,6 +876,58 @@ impl<'a> Engine<'a> {
         }
 
         let in_comp = |v: usize| nodes.binary_search(&v).is_ok();
+        let has_groups = nodes.iter().any(|&v| self.is_group[v]);
+        if nodes.len() >= 3 || has_groups {
+            let aspect_cost = |w: f64, h: f64| -> f64 {
+                let (w, h) = (w.max(1.0), h.max(1.0));
+                (w / (h * TARGET_ASPECT)).max((h * TARGET_ASPECT) / w)
+            };
+            let (lo0, hi0) = self.bounds(nodes);
+            let s0 = hi0 - lo0;
+            let cost0 = aspect_cost(s0.x, s0.y);
+
+            // Estimate the post-compression bounding box after a 90° rotation of node centers:
+            // wide boxes stacked vertically compress vertically as `ray_exit` switches axes.
+            let avg_w = nodes.iter().map(|&v| self.half[v].x * 2.0).sum::<f64>() / count;
+            let avg_h = nodes.iter().map(|&v| self.half[v].y * 2.0).sum::<f64>() / count;
+            let scale_y = ((avg_h + 40.0) / (avg_w + 40.0)).clamp(0.4, 2.2);
+            let scale_x = ((avg_w + 40.0) / (avg_h + 40.0)).clamp(0.4, 2.2);
+            let (mut lo90, mut hi90) = (V2::new(f64::INFINITY, f64::INFINITY), V2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
+            for &v in nodes {
+                let p = V2::new(-self.pos[v].y * scale_x, self.pos[v].x * scale_y);
+                let h = self.half[v];
+                lo90 = V2::new(lo90.x.min(p.x - h.x), lo90.y.min(p.y - h.y));
+                hi90 = V2::new(hi90.x.max(p.x + h.x), hi90.y.max(p.y + h.y));
+            }
+            let s90 = hi90 - lo90;
+            let cost90 = aspect_cost(s90.x, s90.y);
+
+            let down0: f64 = self
+                .downward
+                .iter()
+                .filter(|(a, b)| in_comp(*a) && in_comp(*b))
+                .map(|&(a, b)| self.pos[b].y - self.pos[a].y)
+                .sum::<f64>()
+                .abs();
+            let down90: f64 = self
+                .downward
+                .iter()
+                .filter(|(a, b)| in_comp(*a) && in_comp(*b))
+                .map(|&(a, b)| self.pos[b].x - self.pos[a].x)
+                .sum::<f64>()
+                .abs();
+
+            let prefer_vertical_inheritance = down90 > down0 * 1.25 + 1.0 && cost90 < cost0 * 1.5;
+            let prefer_vertical_aspect = cost90 < cost0 * 0.92 && (down0 < 1.0 || down90 >= down0 * 0.8);
+            if prefer_vertical_inheritance || prefer_vertical_aspect {
+                for &v in nodes {
+                    self.pos[v] = V2::new(-self.pos[v].y, self.pos[v].x);
+                }
+                // Let direction-aware distances compress in the new orientation.
+                self.stress(nodes, dist, 80, false);
+            }
+        }
+
         let down: f64 = self.downward.iter().filter(|(a, b)| in_comp(*a) && in_comp(*b)).map(|&(a, b)| self.pos[b].y - self.pos[a].y).sum();
         let order_x: f64 = nodes.iter().enumerate().map(|(rank, &v)| (rank as f64 - count / 2.0) * self.pos[v].x).sum();
         let order_y: f64 = nodes.iter().enumerate().map(|(rank, &v)| (rank as f64 - count / 2.0) * self.pos[v].y).sum();
@@ -638,15 +953,23 @@ impl<'a> Engine<'a> {
         for &v in nodes {
             self.active[v] = true;
         }
-        self.scene_edges = self.edges.iter().copied().filter(|&(a, b)| self.active[a] && self.active[b]).collect();
+        self.scene_edges.clear();
+        self.scene_edge_weights.clear();
+        for (&(a, b), &w) in self.edges.iter().zip(&self.edge_weight) {
+            if self.active[a] && self.active[b] {
+                self.scene_edges.push((a, b));
+                self.scene_edge_weights.push(w.min(MAX_CONFLICT_WEIGHT));
+            }
+        }
         self.rebuild_incident();
     }
 
     fn add_to_scene(&mut self, v: usize) {
         self.active[v] = true;
-        for &u in &self.nbrs[v] {
+        for (k, &u) in self.nbrs[v].iter().enumerate() {
             if self.active[u] {
                 self.scene_edges.push((v.min(u), v.max(u)));
+                self.scene_edge_weights.push(self.nbr_weight[v][k].min(MAX_CONFLICT_WEIGHT));
             }
         }
         self.rebuild_incident();
@@ -662,17 +985,18 @@ impl<'a> Engine<'a> {
 
     /// Crossings plus edges through boxes, over the whole scene.
     fn tangle(&self, nodes: &[usize]) -> usize {
-        self.scene_edge_crossings() + nodes.iter().map(|&v| self.conflicts(v).through).sum::<usize>()
+        self.scene_edge_crossings() + nodes.iter().filter(|&&v| !self.is_virtual[v]).map(|&v| self.conflicts(v).through).sum::<usize>()
     }
 
-    /// Total number of crossings among the scene's edges.
+    /// Total weighted number of crossings among the scene's edges.
     fn scene_edge_crossings(&self) -> usize {
         let edges = &self.scene_edges;
         let mut count = 0;
         for (i, &(a, b)) in edges.iter().enumerate() {
-            for &(c, d) in &edges[i + 1..] {
+            let wi = self.scene_edge_weights[i];
+            for (j, &(c, d)) in edges[i + 1..].iter().enumerate() {
                 if a != c && a != d && b != c && b != d && segments_cross(self.pos[a], self.pos[b], self.pos[c], self.pos[d]) {
-                    count += 1;
+                    count += wi * self.scene_edge_weights[i + 1 + j];
                 }
             }
         }
@@ -683,46 +1007,52 @@ impl<'a> Engine<'a> {
     fn conflicts(&self, v: usize) -> Conflicts {
         let mut c = Conflicts::default();
         let margin = V2::new(NEAR_MARGIN, NEAR_MARGIN);
-        let check_box = |c: &mut Conflicts, pa: V2, pb: V2, k: usize| {
+        let check_box = |c: &mut Conflicts, pa: V2, pb: V2, k: usize, w: usize| {
+            if self.is_virtual[k] {
+                return;
+            }
             // The near box contains the through box, so most boxes are ruled out in one test.
             if segment_hits_box(pa, pb, self.pos[k], self.half[k] + margin) {
                 if segment_hits_box(pa, pb, self.pos[k], self.half[k] * THROUGH_INSET) {
-                    c.through += 1;
+                    c.through += w;
                 } else {
-                    c.near += 1;
+                    c.near += w;
                 }
             }
         };
         for &ei in &self.incident[v] {
             let (a, b) = self.scene_edges[ei];
+            let wi = self.scene_edge_weights[ei];
             let (pa, pb) = (self.pos[a], self.pos[b]);
-            for &(e, f) in &self.scene_edges {
+            for (ej, &(e, f)) in self.scene_edges.iter().enumerate() {
                 if e == a || e == b || f == a || f == b {
                     continue;
                 }
                 if segments_cross(pa, pb, self.pos[e], self.pos[f]) {
-                    c.cross += 1;
+                    c.cross += wi * self.scene_edge_weights[ej];
                 }
             }
             for k in 0..self.n {
                 if self.active[k] && k != a && k != b {
-                    check_box(&mut c, pa, pb, k);
+                    check_box(&mut c, pa, pb, k, wi);
                 }
             }
         }
-        for &(e, f) in &self.scene_edges {
-            if e != v && f != v {
-                check_box(&mut c, self.pos[e], self.pos[f], v);
+        if !self.is_virtual[v] {
+            for (ej, &(e, f)) in self.scene_edges.iter().enumerate() {
+                if e != v && f != v {
+                    check_box(&mut c, self.pos[e], self.pos[f], v, self.scene_edge_weights[ej]);
+                }
             }
-        }
 
-        let pad = V2::new(self.p.gap / 2.0, self.p.gap / 2.0);
-        for k in 0..self.n {
-            if k != v && self.active[k] {
-                let o = box_overlap(self.pos[v], self.half[v] + pad, self.pos[k], self.half[k] + pad);
-                if o.x > 0.0 && o.y > 0.0 {
-                    let smaller = (self.half[v].x * self.half[v].y).min(self.half[k].x * self.half[k].y).max(1.0);
-                    c.overlap += 1.0 + (o.x * o.y / (4.0 * smaller)).min(1.0);
+            let pad = V2::new(self.p.gap / 2.0, self.p.gap / 2.0);
+            for k in 0..self.n {
+                if k != v && self.active[k] && !self.is_virtual[k] {
+                    let o = box_overlap(self.pos[v], self.half[v] + pad, self.pos[k], self.half[k] + pad);
+                    if o.x > 0.0 && o.y > 0.0 {
+                        let smaller = (self.half[v].x * self.half[v].y).min(self.half[k].x * self.half[k].y).max(1.0);
+                        c.overlap += 1.0 + (o.x * o.y / (4.0 * smaller)).min(1.0);
+                    }
                 }
             }
         }
@@ -750,6 +1080,9 @@ impl<'a> Engine<'a> {
         }
         for &ei in &self.incident[v] {
             let u = other(ei, v);
+            if self.is_virtual[u] {
+                continue;
+            }
             let toward_v = (self.pos[v] - self.pos[u]).angle();
             for &ej in &self.incident[u] {
                 if ej != ei {
@@ -766,8 +1099,11 @@ impl<'a> Engine<'a> {
         let mut stress = 0.0;
         for &u in core {
             if u != v {
-                let e = (self.pos[v] - self.pos[u]).len() - dist.get(v, u);
-                stress += e * e * dist.weight(v, u);
+                let w = dist.weight(v, u);
+                if w > 0.0 {
+                    let e = (self.pos[v] - self.pos[u]).len() - dist.get(v, u);
+                    stress += e * e * w;
+                }
             }
         }
         STRESS_WEIGHT * stress
@@ -855,14 +1191,18 @@ impl<'a> Engine<'a> {
         let nodes = self.active.iter().filter(|a| **a).count().max(1);
         let edges = self.scene_edges.len();
         let per_eval = (2 * edges / nodes + 1) * (edges + nodes);
-        UNTANGLE_BUDGET / per_eval.max(1)
+        let budget =
+            if self.active.iter().enumerate().any(|(i, &a)| a && self.is_virtual[i]) { UNTANGLE_BUDGET / 16 } else { UNTANGLE_BUDGET };
+        budget / per_eval.max(1)
     }
 
     fn candidates(&self, v: usize, dist: &Distances) -> Vec<V2> {
-        let around: Vec<usize> = self.nbrs[v].iter().copied().filter(|&u| dist.local[u] != usize::MAX).collect();
-        if around.is_empty() {
+        let all_around: Vec<usize> = self.nbrs[v].iter().copied().filter(|&u| dist.local[u] != usize::MAX).collect();
+        if all_around.is_empty() {
             return Vec::new();
         }
+        let real_around: Vec<usize> = all_around.iter().copied().filter(|&u| !self.is_virtual[u]).collect();
+        let around = if real_around.is_empty() { &all_around } else { &real_around };
         let mut out = Vec::new();
         let center = around.iter().fold(V2::default(), |acc, &u| acc + self.pos[u]) * (1.0 / around.len() as f64);
         let reach = around.iter().map(|&u| dist.get(u, v)).sum::<f64>() / around.len() as f64;
@@ -873,7 +1213,7 @@ impl<'a> Engine<'a> {
             }
         }
         out.push(center * 2.0 - self.pos[v]);
-        for &u in around.iter().take(4) {
+        for &u in real_around.iter().take(4) {
             let d = dist.get(u, v);
             for k in 0..8 {
                 out.push(self.pos[u] + V2::from_angle(TAU * (k as f64 + 0.5) / 8.0) * d);
@@ -951,7 +1291,8 @@ impl<'a> Engine<'a> {
 
             for (&s, angle) in sats.iter().zip(fan_out(&taken, sats.len())) {
                 // Keep a satellite on the side it was on before something got locked.
-                let angle = self.initial.as_ref().map_or(angle, |init| (init[s] - init[a]).angle());
+                let angle =
+                    if self.tether_to_initial { self.initial.as_ref().map_or(angle, |init| (init[s] - init[a]).angle()) } else { angle };
                 self.place_satellite(s, a, angle);
                 self.add_to_scene(s);
             }
@@ -973,6 +1314,7 @@ impl<'a> Engine<'a> {
         // Count the satellite's own edge too while scoring, without committing it.
         self.active[s] = true;
         self.scene_edges.push((a.min(s), a.max(s)));
+        self.scene_edge_weights.push(1);
         let ei = self.scene_edges.len() - 1;
         self.incident[a].push(ei);
         self.incident[s].push(ei);
@@ -994,6 +1336,7 @@ impl<'a> Engine<'a> {
         self.incident[a].pop();
         self.incident[s].pop();
         self.scene_edges.pop();
+        self.scene_edge_weights.pop();
         self.active[s] = false;
     }
 
@@ -1005,6 +1348,9 @@ impl<'a> Engine<'a> {
         let mut lo = V2::new(f64::INFINITY, f64::INFINITY);
         let mut hi = V2::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
         for &v in nodes {
+            if self.is_virtual[v] {
+                continue;
+            }
             let (p, h) = (self.pos[v], self.half[v]);
             lo = V2::new(lo.x.min(p.x - h.x), lo.y.min(p.y - h.y));
             hi = V2::new(hi.x.max(p.x + h.x), hi.y.max(p.y + h.y));
@@ -1012,21 +1358,78 @@ impl<'a> Engine<'a> {
         (lo, hi)
     }
 
-    /// Shelf-pack the components that contain no fixed boxes, below any fixed ones.
-    fn pack(&mut self, components: &[Vec<usize>]) {
-        let fixed_nodes: Vec<usize> = (0..self.n).filter(|&v| !self.is_free(v)).collect();
-        let origin = if fixed_nodes.is_empty() {
-            V2::default()
-        } else {
-            let (lo, hi) = self.bounds(&fixed_nodes);
-            V2::new(lo.x, hi.y + self.p.component_gap)
-        };
+    /// Separate port-anchored components as rigid blocks so node-level relaxation does not
+    /// scramble their internal layouts when two components pull toward nearby ports.
+    fn separate_port_components(&mut self, components: &[Vec<usize>]) {
+        let port_comps: Vec<Vec<usize>> = components
+            .iter()
+            .filter(|c| {
+                let has_virtual = c.iter().any(|&v| self.is_virtual[v]);
+                let has_locked_real = c.iter().any(|&v| !self.is_free(v) && !self.is_virtual[v]);
+                let has_real = c.iter().any(|&v| !self.is_virtual[v]);
+                has_virtual && has_real && !has_locked_real
+            })
+            .map(|c| c.iter().copied().filter(|&v| !self.is_virtual[v]).collect())
+            .collect();
+        if port_comps.len() < 2 {
+            return;
+        }
+        let pad = V2::new(self.p.gap / 2.0, self.p.gap / 2.0);
+        for _ in 0..40 {
+            let mut moved = false;
+            for i in 0..port_comps.len() {
+                for j in i + 1..port_comps.len() {
+                    let (lo_i, hi_i) = self.bounds(&port_comps[i]);
+                    let (lo_j, hi_j) = self.bounds(&port_comps[j]);
+                    let (ci, hi) = ((lo_i + hi_i) * 0.5, (hi_i - lo_i) * 0.5);
+                    let (cj, hj) = ((lo_j + hi_j) * 0.5, (hi_j - lo_j) * 0.5);
+                    let o = box_overlap(ci, hi + pad, cj, hj + pad);
+                    if o.x <= RELAX_TOLERANCE || o.y <= RELAX_TOLERANCE {
+                        continue;
+                    }
+                    let delta = cj - ci;
+                    let push = if o.x < o.y {
+                        V2::new(if delta.x >= 0.0 { o.x } else { -o.x }, 0.0)
+                    } else {
+                        V2::new(0.0, if delta.y >= 0.0 { o.y } else { -o.y })
+                    };
+                    for &v in &port_comps[i] {
+                        self.pos[v] = self.pos[v] - push * 0.501;
+                    }
+                    for &v in &port_comps[j] {
+                        self.pos[v] = self.pos[v] + push * 0.501;
+                    }
+                    moved = true;
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+    }
 
-        let mut movable: Vec<&Vec<usize>> = components.iter().filter(|c| c.iter().all(|&v| self.is_free(v))).collect();
+    /// Shelf-pack the components that contain no fixed boxes, choosing a compact row width.
+    fn pack(&mut self, components: &[Vec<usize>]) {
+        let mut movable: Vec<&Vec<usize>> =
+            components.iter().filter(|c| c.iter().all(|&v| self.is_free(v)) && c.iter().any(|&v| !self.is_virtual[v])).collect();
         movable.sort_by_key(|c| (Reverse(c.len()), c[0]));
         if movable.is_empty() {
             return;
         }
+
+        let mut in_movable = vec![false; self.n];
+        for comp in &movable {
+            for &v in *comp {
+                in_movable[v] = true;
+            }
+        }
+        let anchored_real: Vec<usize> = (0..self.n).filter(|&v| !self.is_virtual[v] && !in_movable[v]).collect();
+        let has_virtual = self.is_virtual.iter().any(|&v| v);
+
+        // Single-node components (e.g. nodes in a group without internal edges) pack tightly.
+        let pack_gap =
+            if movable.iter().all(|c| c.len() == 1) { (self.p.gap * 1.35).min(self.p.component_gap) } else { self.p.component_gap };
+
         let sizes: Vec<V2> = movable
             .iter()
             .map(|c| {
@@ -1034,24 +1437,72 @@ impl<'a> Engine<'a> {
                 hi - lo
             })
             .collect();
-        let area: f64 = sizes.iter().map(|s| (s.x + self.p.component_gap) * (s.y + self.p.component_gap)).sum();
+        let area: f64 = sizes.iter().map(|s| (s.x + pack_gap) * (s.y + pack_gap)).sum();
         let widest = sizes.iter().map(|s| s.x).fold(0.0, f64::max);
-        let row_width = widest.max(area.sqrt() * 1.5);
 
-        let mut cursor = origin;
-        let mut row_height: f64 = 0.0;
-        for (comp, size) in movable.iter().zip(&sizes) {
-            if cursor.x > origin.x && cursor.x - origin.x + size.x > row_width {
-                cursor = V2::new(origin.x, cursor.y + row_height + self.p.component_gap);
-                row_height = 0.0;
+        let shelf = |row_width: f64| -> (Vec<V2>, V2) {
+            let mut offsets = Vec::with_capacity(sizes.len());
+            let mut cursor = V2::default();
+            let mut row_height: f64 = 0.0;
+            let mut max_w: f64 = 0.0;
+            for size in &sizes {
+                if cursor.x > 0.0 && cursor.x + size.x > row_width {
+                    cursor = V2::new(0.0, cursor.y + row_height + pack_gap);
+                    row_height = 0.0;
+                }
+                offsets.push(cursor);
+                cursor.x += size.x + pack_gap;
+                max_w = max_w.max(cursor.x - pack_gap);
+                row_height = row_height.max(size.y);
             }
+            (offsets, V2::new(max_w, cursor.y + row_height))
+        };
+
+        let box_score = |w: f64, h: f64| -> f64 {
+            let (w, h) = (w.max(1.0), h.max(1.0));
+            let target = 1.2;
+            let aspect_dev = (w / (h * target)).max((h * target) / w);
+            w * h * (1.0 + 0.35 * (aspect_dev - 1.0))
+        };
+
+        let mut best_offsets = Vec::new();
+        let mut best_size = V2::default();
+        let mut best_score = f64::INFINITY;
+        for factor in [0.65, 0.8, 0.95, 1.1, 1.25, 1.4, 1.6] {
+            let row_width = widest.max(area.sqrt() * factor);
+            let (offsets, total) = shelf(row_width);
+            let score = box_score(total.x, total.y);
+            if score < best_score - 1e-6 {
+                best_score = score;
+                best_offsets = offsets;
+                best_size = total;
+            }
+        }
+
+        let origin = if anchored_real.is_empty() {
+            V2::default()
+        } else {
+            let (a_lo, a_hi) = self.bounds(&anchored_real);
+            let below = V2::new(a_lo.x, a_hi.y + pack_gap);
+            if has_virtual {
+                let right = V2::new(a_hi.x + pack_gap, a_lo.y);
+                let combined_score = |o: V2| {
+                    let lo = V2::new(a_lo.x.min(o.x), a_lo.y.min(o.y));
+                    let hi = V2::new(a_hi.x.max(o.x + best_size.x), a_hi.y.max(o.y + best_size.y));
+                    box_score(hi.x - lo.x, hi.y - lo.y)
+                };
+                if combined_score(right) < combined_score(below) { right } else { below }
+            } else {
+                V2::new(a_lo.x, a_hi.y + self.p.component_gap)
+            }
+        };
+
+        for (comp, offset) in movable.iter().zip(best_offsets) {
             let (lo, _) = self.bounds(comp);
-            let shift = cursor - lo;
+            let shift = origin + offset - lo;
             for &v in comp.iter() {
                 self.pos[v] = self.pos[v] + shift;
             }
-            cursor.x += size.x + self.p.component_gap;
-            row_height = row_height.max(size.y);
         }
     }
 
@@ -1081,6 +1532,9 @@ impl<'a> Engine<'a> {
         let mut moved = false;
         for ei in 0..self.edges.len() {
             let (a, b) = self.edges[ei];
+            if self.is_virtual[a] || self.is_virtual[b] {
+                continue;
+            }
             let (sa, sb) = self.shares(a, b);
             let delta = self.pos[b] - self.pos[a];
             let len = delta.len();
@@ -1101,7 +1555,13 @@ impl<'a> Engine<'a> {
         let pad = V2::new(self.p.gap / 2.0, self.p.gap / 2.0);
         let mut moved = false;
         for i in 0..self.n {
+            if self.is_virtual[i] {
+                continue;
+            }
             for j in i + 1..self.n {
+                if self.is_virtual[j] {
+                    continue;
+                }
                 let (si, sj) = self.shares(i, j);
                 if si + sj == 0.0 {
                     continue;
@@ -1169,7 +1629,20 @@ mod tests {
 
     fn run(sizes: &[(f64, f64)], edges: &[(usize, usize)], fixed: &[Option<V2>]) -> Vec<V2> {
         let clearance = vec![40.0; edges.len()];
-        layout(&Input { sizes, fixed, edges, clearance: &clearance, downward: &[], initial: None }, &Params::default())
+        layout(
+            &Input {
+                sizes,
+                fixed,
+                edges,
+                clearance: &clearance,
+                downward: &[],
+                initial: None,
+                is_group: &[],
+                is_virtual: &[],
+                tether_to_initial: true,
+            },
+            &Params::default(),
+        )
     }
 
     fn assert_no_overlaps(sizes: &[(f64, f64)], pos: &[V2]) {

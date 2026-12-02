@@ -17,9 +17,12 @@
 mod engine;
 mod geom;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::f64::consts::{PI, TAU};
 
-use super::{Ctx, GAP, GROUP_PADDING, IPt, Item, Local, layout_nested_local, pre_order_groups, to_world};
+use super::{
+    Ctx, GAP, GROUP_PADDING, IPt, Item, Local, group_local_bounds, layout_nested_local, post_order_groups, pre_order_groups, to_world,
+};
 use crate::diagrams::class::measure::edge_label_size;
 use crate::diagrams::class::model::{Edge, GroupId, NodeId};
 use crate::scene::Head;
@@ -30,6 +33,7 @@ use geom::V2;
 pub(super) fn layout(ctx: &Ctx) -> Local {
     let mut local = layout_nested_local(ctx, |gid, local| place_children(ctx, gid, local));
     if ctx.diagram.groups.len() > 1 {
+        refine_groups_top_down(ctx, &mut local);
         mirror_groups(ctx, &mut local);
     }
     local
@@ -148,10 +152,60 @@ fn parent_child(parent_is_target: Option<bool>, a: usize, b: usize) -> Option<(u
     parent_is_target.map(|to_is_parent| if to_is_parent { (b, a) } else { (a, b) })
 }
 
+/// Maximum distinct virtual ports added around a group during top-down refinement.
+const MAX_VIRTUAL_PORTS: usize = 12;
+/// Minimum angular separation (radians) between distinct virtual ports (~10°).
+const MIN_PORT_ANGLE: f64 = PI / 18.0;
+/// Number of top-down port-refinement sweeps (with bottom-up settling after each).
+const REFINE_SWEEPS: usize = 2;
+
 /// Where an item's box sits relative to its position, and how big it is.
 struct Footprint {
     offset: V2,
     size: V2,
+}
+
+fn params_for(ctx: &Ctx, gid: GroupId) -> Params {
+    Params { gap: GAP as f64 * 0.75, component_gap: if gid == ctx.diagram.root { 48.0 } else { 28.0 } }
+}
+
+/// Lifts a node to the direct child item of `gid` that contains it, plus how many child-group
+/// borders lie between the node and `gid`.
+fn build_lifter<'a>(ctx: &Ctx<'a>, items: &[Item]) -> impl Fn(NodeId) -> Option<(usize, usize)> + 'a {
+    let diagram = ctx.diagram;
+    let mut item_of_node: HashMap<NodeId, usize> = HashMap::new();
+    let mut item_of_group: HashMap<GroupId, usize> = HashMap::new();
+    for (i, item) in items.iter().enumerate() {
+        match *item {
+            Item::Node(n) => item_of_node.insert(n, i),
+            Item::Group(g) => item_of_group.insert(g, i),
+        };
+    }
+    move |n: NodeId| -> Option<(usize, usize)> {
+        if let Some(&i) = item_of_node.get(&n) {
+            return Some((i, 0));
+        }
+        let mut g = diagram.nodes[n.0].group;
+        let mut depth = 1;
+        loop {
+            if let Some(&i) = item_of_group.get(&g) {
+                return Some((i, depth));
+            }
+            g = diagram.groups[g.0].parent?;
+            depth += 1;
+        }
+    }
+}
+
+/// Effective border-to-border clearance between two items at a parent level. Unlabeled edges
+/// already gain `GROUP_PADDING` of visible length for every child-group border they cross.
+fn lifted_clearance(edge: &Edge, depth_a: usize, depth_b: usize) -> f64 {
+    let raw = clearance(edge);
+    if edge.label.is_some() || depth_a + depth_b == 0 {
+        raw
+    } else {
+        (raw - (depth_a + depth_b) as f64 * GROUP_PADDING as f64).max(GAP as f64)
+    }
 }
 
 fn place_children(ctx: &Ctx, gid: GroupId, local: &mut Local) {
@@ -172,47 +226,37 @@ fn place_children(ctx: &Ctx, gid: GroupId, local: &mut Local) {
     let locked: Vec<Option<IPt>> = items.iter().map(|&item| ctx.locked(item)).collect();
     let fixed: Vec<Option<V2>> =
         locked.iter().zip(&footprints).map(|(p, f)| p.map(|p| V2::new(p.x as f64, p.y as f64) + f.offset + f.size * 0.5)).collect();
+    let is_group: Vec<bool> = items.iter().map(|item| matches!(item, Item::Group(_))).collect();
 
-    // Attach every edge endpoint to the item at this level that contains it.
-    let mut item_of_node: HashMap<NodeId, usize> = HashMap::new();
-    let mut item_of_group: HashMap<GroupId, usize> = HashMap::new();
-    for (i, item) in items.iter().enumerate() {
-        match *item {
-            Item::Node(n) => item_of_node.insert(n, i),
-            Item::Group(g) => item_of_group.insert(g, i),
-        };
-    }
-    let lift = |n: NodeId| -> Option<usize> {
-        if let Some(&i) = item_of_node.get(&n) {
-            return Some(i);
-        }
-        let mut g = diagram.nodes[n.0].group;
-        loop {
-            if let Some(&i) = item_of_group.get(&g) {
-                return Some(i);
-            }
-            g = diagram.groups[g.0].parent?;
-        }
-    };
-
+    let lift = build_lifter(ctx, &items);
     let mut edges = Vec::new();
     let mut clearances = Vec::new();
     let mut downward = Vec::new();
     for edge in &diagram.edges {
-        let (Some(a), Some(b)) = (lift(edge.from), lift(edge.to)) else {
+        let (Some((a, da)), Some((b, db))) = (lift(edge.from), lift(edge.to)) else {
             continue;
         };
         if a == b {
             continue;
         }
         edges.push((a, b));
-        clearances.push(clearance(edge));
+        clearances.push(lifted_clearance(edge, da, db));
         downward.extend(parent_child(edge.arrow.parent_is_target(), a, b));
     }
 
     let sizes: Vec<(f64, f64)> = footprints.iter().map(|f| (f.size.x, f.size.y)).collect();
-    let params = Params { gap: GAP as f64 * 0.75, ..Params::default() };
-    let input = Input { sizes: &sizes, fixed: &fixed, edges: &edges, clearance: &clearances, downward: &downward, initial: None };
+    let params = params_for(ctx, gid);
+    let input = Input {
+        sizes: &sizes,
+        fixed: &fixed,
+        edges: &edges,
+        clearance: &clearances,
+        downward: &downward,
+        initial: None,
+        is_group: &is_group,
+        is_virtual: &[],
+        tether_to_initial: true,
+    };
 
     if fixed.iter().all(Option::is_some) {
         for (&item, pos) in items.iter().zip(&locked) {
@@ -241,6 +285,307 @@ fn place_children(ctx: &Ctx, gid: GroupId, local: &mut Local) {
         let top_left = centers[i] - footprints[i].size * 0.5 - footprints[i].offset;
         let pos = locked[i].unwrap_or(IPt { x: top_left.x.round() as i32, y: top_left.y.round() as i32 });
         local.set_pos(item, pos);
+    }
+}
+
+/// Refine each non-root group top-down using fixed virtual perimeter ports pointing toward
+/// its external connections, then relax parent levels bottom-up so resized groups stay clear.
+fn refine_groups_top_down(ctx: &Ctx, local: &mut Local) {
+    let diagram = ctx.diagram;
+    for _ in 0..REFINE_SWEEPS {
+        let mut any_refined = false;
+        for gid in pre_order_groups(diagram) {
+            if gid == diagram.root {
+                continue;
+            }
+            if refine_one_group(ctx, gid, local) {
+                any_refined = true;
+            }
+        }
+        if !any_refined {
+            break;
+        }
+        relax_groups_bottom_up(ctx, local);
+    }
+}
+
+fn refine_one_group(ctx: &Ctx, gid: GroupId, local: &mut Local) -> bool {
+    let diagram = ctx.diagram;
+    let mut items = ctx.children(gid);
+    if items.len() < 2 || items.iter().any(|&item| ctx.locked(item).is_some()) {
+        return false;
+    }
+    items.sort_by_key(|&item| ctx.order(item));
+
+    let world = to_world(ctx, local);
+    let gc = world.group_world[gid.0].center();
+    let gc = V2::new(gc.x, gc.y);
+
+    let lift = build_lifter(ctx, &items);
+    let mut internal_edges = Vec::new();
+    let mut internal_clearances = Vec::new();
+    let mut downward = Vec::new();
+    let mut external_links: Vec<(usize, NodeId, V2)> = Vec::new();
+
+    for edge in &diagram.edges {
+        match (lift(edge.from), lift(edge.to)) {
+            (Some((a, da)), Some((b, db))) if a != b => {
+                internal_edges.push((a, b));
+                internal_clearances.push(lifted_clearance(edge, da, db));
+                downward.extend(parent_child(edge.arrow.parent_is_target(), a, b));
+            }
+            (Some((a, _)), None) => {
+                let p = world.node_world[edge.to.0].center();
+                let delta = V2::new(p.x, p.y) - gc;
+                if delta.len() > 1e-6 {
+                    external_links.push((a, edge.to, delta));
+                }
+            }
+            (None, Some((b, _))) => {
+                let p = world.node_world[edge.from.0].center();
+                let delta = V2::new(p.x, p.y) - gc;
+                if delta.len() > 1e-6 {
+                    external_links.push((b, edge.from, delta));
+                }
+            }
+            _ => {}
+        }
+    }
+    if external_links.is_empty() {
+        return false;
+    }
+
+    let footprints: Vec<Footprint> = items
+        .iter()
+        .map(|&item| {
+            let b = ctx.footprint(local, item);
+            Footprint { offset: V2::new(b.x as f64, b.y as f64), size: V2::new(b.w as f64, b.h as f64) }
+        })
+        .collect();
+    let content_area: f64 = footprints.iter().map(|f| (f.size.x + GAP as f64) * (f.size.y + GAP as f64)).sum();
+    let max_half = footprints.iter().map(|f| f.size.x.max(f.size.y) * 0.5).fold(0.0, f64::max);
+    // Place virtual ports strictly outside the group's natural radius while setting their ideal
+    // distance to `r_outer - r_inner` so connected boxes pull to the perimeter without stretching.
+    // Groups without internal edges use a tighter inner radius so disconnected siblings don't
+    // leave a hollow ring in the middle.
+    let r_inner = if internal_edges.is_empty() {
+        (content_area.sqrt() * 0.25).max(max_half * 0.6)
+    } else {
+        (content_area.sqrt() * 0.5).max(max_half)
+    };
+    let r_outer = r_inner.max(content_area.sqrt() * 0.5).max(max_half) * 1.8 + 80.0;
+    let port_dist = r_outer - r_inner;
+
+    // Group external links by target node, then greedily merge the closest angular pairs until
+    // ports are well-separated and within `MAX_VIRTUAL_PORTS`.
+    let mut by_ext: BTreeMap<usize, (V2, Vec<usize>)> = BTreeMap::new();
+    for &(item_idx, ext, delta) in &external_links {
+        let u = delta * (1.0 / delta.len());
+        let entry = by_ext.entry(ext.0).or_insert((u, Vec::new()));
+        entry.1.push(item_idx);
+    }
+    struct PortCluster {
+        sum_dir: V2,
+        angle: f64,
+        targets: Vec<usize>,
+    }
+    let mut clusters: Vec<PortCluster> =
+        by_ext.into_values().map(|(u, targets)| PortCluster { sum_dir: u, angle: u.angle(), targets }).collect();
+    clusters.sort_by(|a, b| a.angle.total_cmp(&b.angle));
+
+    while clusters.len() > 1 {
+        let mut best_gap = f64::INFINITY;
+        let mut best_idx = 0;
+        for i in 0..clusters.len() {
+            let j = (i + 1) % clusters.len();
+            let mut gap = clusters[j].angle - clusters[i].angle;
+            if gap < 0.0 {
+                gap += TAU;
+            }
+            if gap < best_gap {
+                best_gap = gap;
+                best_idx = i;
+            }
+        }
+        if clusters.len() <= MAX_VIRTUAL_PORTS && best_gap >= MIN_PORT_ANGLE {
+            break;
+        }
+        let next = (best_idx + 1) % clusters.len();
+        let removed = clusters.remove(next);
+        let keep = if next < best_idx { best_idx - 1 } else { best_idx };
+        clusters[keep].sum_dir = clusters[keep].sum_dir + removed.sum_dir;
+        clusters[keep].angle = clusters[keep].sum_dir.angle();
+        clusters[keep].targets.extend(removed.targets);
+        clusters.sort_by(|a, b| a.angle.total_cmp(&b.angle));
+    }
+
+    let mut sizes: Vec<(f64, f64)> = footprints.iter().map(|f| (f.size.x, f.size.y)).collect();
+    let mut fixed: Vec<Option<V2>> = vec![None; items.len()];
+    let mut is_group: Vec<bool> = items.iter().map(|item| matches!(item, Item::Group(_))).collect();
+    let mut is_virtual: Vec<bool> = vec![false; items.len()];
+    let mut initial: Vec<V2> = items
+        .iter()
+        .zip(&footprints)
+        .map(|(&item, f)| {
+            let p = match item {
+                Item::Node(n) => local.node_pos[n.0],
+                Item::Group(g) => local.group_pos[g.0],
+            };
+            V2::new(p.x as f64, p.y as f64) + f.offset + f.size * 0.5
+        })
+        .collect();
+
+    for cluster in clusters {
+        let len = cluster.sum_dir.len();
+        if len <= 1e-6 {
+            continue;
+        }
+        let pos = cluster.sum_dir * (r_outer / len);
+        let idx = sizes.len();
+        sizes.push((0.0, 0.0));
+        fixed.push(Some(pos));
+        is_group.push(false);
+        is_virtual.push(true);
+        initial.push(pos);
+        for item_idx in cluster.targets {
+            internal_edges.push((item_idx, idx));
+            internal_clearances.push(port_dist);
+        }
+    }
+
+    let params = params_for(ctx, gid);
+    let input = Input {
+        sizes: &sizes,
+        fixed: &fixed,
+        edges: &internal_edges,
+        clearance: &internal_clearances,
+        downward: &downward,
+        initial: Some(&initial),
+        is_group: &is_group,
+        is_virtual: &is_virtual,
+        tether_to_initial: false,
+    };
+
+    let centers = engine::layout(&input, &params);
+    let min = centers[..items.len()].iter().zip(&footprints).fold(V2::new(f64::INFINITY, f64::INFINITY), |m, (c, f)| {
+        let top_left = *c - f.size * 0.5;
+        V2::new(m.x.min(top_left.x), m.y.min(top_left.y))
+    });
+    let shift = V2::new(GROUP_PADDING as f64, GROUP_PADDING as f64) - min;
+
+    for (i, &item) in items.iter().enumerate() {
+        let top_left = centers[i] + shift - footprints[i].size * 0.5 - footprints[i].offset;
+        local.set_pos(item, IPt { x: top_left.x.round() as i32, y: top_left.y.round() as i32 });
+    }
+
+    let old_b = local.group_bounds[gid.0];
+    let new_b = group_local_bounds(ctx, local, gid);
+    local.group_bounds[gid.0] = new_b;
+    if ctx.locked(Item::Group(gid)).is_none() {
+        let old_pos = local.group_pos[gid.0];
+        let old_cx2 = old_pos.x * 2 + old_b.x * 2 + old_b.w;
+        let old_cy2 = old_pos.y * 2 + old_b.y * 2 + old_b.h;
+        local.group_pos[gid.0] = IPt { x: (old_cx2 - new_b.x * 2 - new_b.w) / 2, y: (old_cy2 - new_b.y * 2 - new_b.h) / 2 };
+    }
+    true
+}
+
+/// After child groups resize during top-down refinement, recompute bounds bottom-up and
+/// gently relax any parent whose child groups now overlap or crowd an edge.
+fn relax_groups_bottom_up(ctx: &Ctx, local: &mut Local) {
+    let diagram = ctx.diagram;
+    for gid in post_order_groups(diagram) {
+        let old_b = local.group_bounds[gid.0];
+        let new_b = group_local_bounds(ctx, local, gid);
+        local.group_bounds[gid.0] = new_b;
+
+        let mut items = ctx.children(gid);
+        if items.len() < 2 || !items.iter().any(|item| matches!(item, Item::Group(_))) {
+            continue;
+        }
+        items.sort_by_key(|&item| ctx.order(item));
+
+        let footprints: Vec<Footprint> = items
+            .iter()
+            .map(|&item| {
+                let b = ctx.footprint(local, item);
+                Footprint { offset: V2::new(b.x as f64, b.y as f64), size: V2::new(b.w as f64, b.h as f64) }
+            })
+            .collect();
+        let locked: Vec<Option<IPt>> = items.iter().map(|&item| ctx.locked(item)).collect();
+        let fixed: Vec<Option<V2>> =
+            locked.iter().zip(&footprints).map(|(p, f)| p.map(|p| V2::new(p.x as f64, p.y as f64) + f.offset + f.size * 0.5)).collect();
+        if fixed.iter().all(Option::is_some) {
+            continue;
+        }
+        let current: Vec<V2> = items
+            .iter()
+            .zip(&footprints)
+            .map(|(&item, f)| {
+                let p = match item {
+                    Item::Node(n) => local.node_pos[n.0],
+                    Item::Group(g) => local.group_pos[g.0],
+                };
+                V2::new(p.x as f64, p.y as f64) + f.offset + f.size * 0.5
+            })
+            .collect();
+        let is_group: Vec<bool> = items.iter().map(|item| matches!(item, Item::Group(_))).collect();
+
+        let lift = build_lifter(ctx, &items);
+        let mut edges = Vec::new();
+        let mut clearances = Vec::new();
+        let mut downward = Vec::new();
+        for edge in &diagram.edges {
+            let (Some((a, da)), Some((b, db))) = (lift(edge.from), lift(edge.to)) else {
+                continue;
+            };
+            if a == b {
+                continue;
+            }
+            edges.push((a, b));
+            clearances.push(lifted_clearance(edge, da, db));
+            downward.extend(parent_child(edge.arrow.parent_is_target(), a, b));
+        }
+
+        let sizes: Vec<(f64, f64)> = footprints.iter().map(|f| (f.size.x, f.size.y)).collect();
+        let params = params_for(ctx, gid);
+        let mut centers = engine::settle(
+            &Input {
+                sizes: &sizes,
+                fixed: &fixed,
+                edges: &edges,
+                clearance: &clearances,
+                downward: &downward,
+                initial: Some(&current),
+                is_group: &is_group,
+                is_virtual: &[],
+                tether_to_initial: true,
+            },
+            &params,
+        );
+        if !fixed.iter().any(Option::is_some) {
+            let min = centers.iter().zip(&footprints).fold(V2::new(f64::INFINITY, f64::INFINITY), |m, (c, f)| {
+                let top_left = *c - f.size * 0.5;
+                V2::new(m.x.min(top_left.x), m.y.min(top_left.y))
+            });
+            let shift = V2::new(GROUP_PADDING as f64, GROUP_PADDING as f64) - min;
+            centers.iter_mut().for_each(|c| *c = *c + shift);
+        }
+        for (i, &item) in items.iter().enumerate() {
+            let top_left = centers[i] - footprints[i].size * 0.5 - footprints[i].offset;
+            let pos = locked[i].unwrap_or(IPt { x: top_left.x.round() as i32, y: top_left.y.round() as i32 });
+            local.set_pos(item, pos);
+        }
+
+        let relaxed_b = group_local_bounds(ctx, local, gid);
+        local.group_bounds[gid.0] = relaxed_b;
+        if gid != diagram.root && ctx.locked(Item::Group(gid)).is_none() {
+            let old_pos = local.group_pos[gid.0];
+            let old_cx2 = old_pos.x * 2 + old_b.x * 2 + old_b.w;
+            let old_cy2 = old_pos.y * 2 + old_b.y * 2 + old_b.h;
+            local.group_pos[gid.0] =
+                IPt { x: (old_cx2 - relaxed_b.x * 2 - relaxed_b.w) / 2, y: (old_cy2 - relaxed_b.y * 2 - relaxed_b.h) / 2 };
+        }
     }
 }
 
@@ -332,5 +677,92 @@ mod tests {
         assert_eq!(parent_child(arrow("--|>"), 0, 1), Some((1, 0)));
         assert_eq!(parent_child(arrow("<|--"), 1, 0), Some((1, 0)));
         assert_eq!(parent_child(arrow("-->"), 0, 1), None);
+    }
+
+    #[test]
+    fn group_chain_does_not_stretch_into_a_wide_ribbon() {
+        let mut b = Builder::new(Algorithm::Organic);
+        let root = b.root();
+        let mut groups = Vec::new();
+        let mut heads = Vec::new();
+        for g in 0..4 {
+            let gid = b.group(root);
+            let mut nodes = Vec::new();
+            for i in 0..5 {
+                nodes.push(b.node(gid, &format!("G{g}_{i}"), 150.0, 56.0));
+            }
+            for i in 1..5 {
+                b.edge(nodes[0], nodes[i], "-->");
+            }
+            groups.push(gid);
+            heads.push(nodes[0]);
+        }
+        for g in 0..3 {
+            b.edge(heads[g], heads[g + 1], "-->");
+        }
+        let (diagram, sizes) = b.build();
+        let placed = layout_diagram(&diagram, &sizes);
+        assert_eq!(placed, layout_diagram(&diagram, &sizes));
+
+        let bounds = placed.group_world[root.0];
+        let aspect = bounds.w / bounds.h;
+        assert!(aspect < 3.0, "group chain is too wide: {aspect:.2} ({:.0}x{:.0})", bounds.w, bounds.h);
+        for (i, a) in placed.node_world.iter().enumerate() {
+            for b in &placed.node_world[i + 1..] {
+                assert!(!a.overlaps(b), "nodes overlap: {a:?} vs {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn top_down_ports_untangle_cross_group_matching_edges() {
+        let mut b = Builder::new(Algorithm::Organic);
+        let root = b.root();
+        let left = b.group(root);
+        let right = b.group(root);
+        let l: Vec<NodeId> = (0..4).map(|i| b.node(left, &format!("L{i}"), 120.0, 50.0)).collect();
+        // Declare right nodes in reverse order so blind bottom-up layout would cross every pair.
+        let r: Vec<NodeId> = (0..4).rev().map(|i| b.node(right, &format!("R{i}"), 120.0, 50.0)).collect();
+        for i in 0..4 {
+            b.edge(l[i], r[3 - i], "-->");
+        }
+        let (diagram, sizes) = b.build();
+        let placed = layout_diagram(&diagram, &sizes);
+
+        let mut crossings = 0;
+        for i in 0..diagram.edges.len() {
+            let (a, b_id) = (diagram.edges[i].from, diagram.edges[i].to);
+            let (pa, pb) = (placed.node_world[a.0].center(), placed.node_world[b_id.0].center());
+            for j in i + 1..diagram.edges.len() {
+                let (c, d) = (diagram.edges[j].from, diagram.edges[j].to);
+                let (pc, pd) = (placed.node_world[c.0].center(), placed.node_world[d.0].center());
+                if geom::segments_cross(V2::new(pa.x, pa.y), V2::new(pb.x, pb.y), V2::new(pc.x, pc.y), V2::new(pd.x, pd.y)) {
+                    crossings += 1;
+                }
+            }
+        }
+        assert_eq!(crossings, 0, "expected parallel cross-group edges to untangle");
+    }
+
+    #[test]
+    fn top_down_refinement_preserves_locked_groups_and_children() {
+        let mut b = Builder::new(Algorithm::Organic);
+        let root = b.root();
+        let g1 = b.group(root);
+        let g2 = b.group(root);
+        b.lock_group(g1, 40.0, 40.0);
+        let a1 = b.node(g1, "A1", 120.0, 50.0);
+        let a2 = b.node(g1, "A2", 120.0, 50.0);
+        b.lock_node(a1, 20.0, 20.0);
+        let b1 = b.node(g2, "B1", 120.0, 50.0);
+        let b2 = b.node(g2, "B2", 120.0, 50.0);
+        b.edge(a1, b1, "-->");
+        b.edge(a2, b2, "-->");
+        let (diagram, sizes) = b.build();
+        let placed = layout_diagram(&diagram, &sizes);
+
+        assert_eq!(placed.node_world[a1.0].x, 60.0);
+        assert_eq!(placed.node_world[a1.0].y, 60.0);
+        assert!(!placed.group_world[g1.0].overlaps(&placed.group_world[g2.0]));
     }
 }
