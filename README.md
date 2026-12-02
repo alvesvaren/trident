@@ -116,13 +116,27 @@ trd lsp                                   # the language server, over stdio
 
 **`check`** and **`fmt`** take files, directories (searched for `.trd` files, skipping hidden ones) or `-` for stdin. `check` exits 1 on errors, and on warnings too with `--deny-warnings`. `fmt` is the editor's Format: it rewrites only files that change, and `fmt -` writes to stdout. Every command prints diagnostics to stderr as `file:line:column: severity[code]: message`.
 
-**`lsp`** is the same server the web editor runs, with completion, hover, diagnostics, quick fixes, rename and formatting. Point an editor at `trd lsp` for `.trd` files. In Neovim:
+**`lsp`** is the same server the web editor runs, with completion, hover, diagnostics, quick fixes, rename and formatting, for any editor that speaks LSP.
 
-```lua
-vim.filetype.add({ extension = { trd = "trident" } })
-vim.lsp.config("trident", { cmd = { "trd", "lsp" }, filetypes = { "trident" } })
-vim.lsp.enable("trident")
-```
+### Editors
+
+`trd` must be installed and on `PATH` (see above) for both extensions; they start `trd lsp` for `.trd` files.
+
+- **VS Code**: build and install the extension from `editors/vscode`:
+  ```sh
+  cd editors/vscode && pnpm install && pnpm package
+  code --install-extension trident.vsix
+  ```
+  `trident.server.path` points at another `trd`.
+- **Zed**: run **zed: install dev extension** and choose `editors/zed`. `lsp.trd.binary.path` in the settings points at another `trd`.
+- **Neovim** (0.11 or later):
+  ```lua
+  vim.filetype.add({ extension = { trd = "trident" } })
+  vim.lsp.config("trident", { cmd = { "trd", "lsp" }, filetypes = { "trident" } })
+  vim.lsp.enable("trident")
+  ```
+
+Highlighting comes from a TextMate grammar in VS Code and a Tree-sitter grammar (`editors/tree-sitter-trident`) in Zed, until the server's semantic tokens take over where the editor supports them. Zed fetches the grammar from GitHub at the commit named by `rev` in `editors/zed/extension.toml`, so after changing `grammar.js`, run `tree-sitter generate`, commit, and move `rev` to that commit.
 
 ## Developing
 
@@ -142,6 +156,7 @@ Checks:
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
+cd editors/tree-sitter-trident && tree-sitter generate && tree-sitter test
 cd web && pnpm lint && pnpm test && pnpm build
 cd e2e && pnpm install --ignore-workspace && pnpm exec playwright test
 ```
@@ -154,6 +169,7 @@ To compare layouts outside the browser, run `cargo run --release --example layou
 crates/core   trident-core   the language as pure functions: source text in, data out
 crates/lsp    trident-lsp    a language server: documents by URI, LSP plus trident/scene and trident/canvasEdit
 crates/cli    trident-cli    the `trd` command line: render, check, format, and the language server over stdio
+editors/                     a Tree-sitter grammar, and VS Code and Zed extensions that start `trd lsp`
 web/                         React app: an LSP client with a canvas
 fixtures/                    acceptance corpus (see fixtures/README.md)
 e2e/                         Playwright tests of the app

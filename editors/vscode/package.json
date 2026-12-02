@@ -1,0 +1,65 @@
+{
+  "name": "trident",
+  "displayName": "Trident",
+  "description": "Trident diagrams: highlighting, plus diagnostics, completion, hover, rename and formatting from `trd lsp`.",
+  "version": "0.1.0",
+  "publisher": "alvesvaren",
+  "license": "UNLICENSED",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alvesvaren/trident",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": ["Programming Languages", "Formatters"],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "trident",
+        "aliases": ["Trident", "trd"],
+        "extensions": [".trd"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "trident",
+        "scopeName": "source.trident",
+        "path": "./syntaxes/trident.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Trident",
+      "properties": {
+        "trident.server.path": {
+          "type": "string",
+          "default": "trd",
+          "markdownDescription": "The `trd` binary that runs the language server (`trd lsp`). Install it with `cargo install --path crates/cli` from the Trident repository."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[trident]": {
+        "editor.semanticHighlighting.enabled": true
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc --noEmit && esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --minify --outfile=dist/extension.js",
+    "package": "pnpm build && vsce package --no-dependencies --skip-license --out trident.vsix"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^11.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/vscode": "~1.91.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "~5.9.3"
+  }
+}

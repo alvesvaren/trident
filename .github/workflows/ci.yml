@@ -11,6 +11,7 @@ concurrency:
 
 env:
   WASM_PACK_VERSION: 0.13.1
+  TREE_SITTER_VERSION: 0.26.9
   PNPM_VERSION: 12.22.0
   NODE_VERSION: 24
 
@@ -80,3 +81,42 @@ jobs:
           name: playwright-report
           path: e2e/playwright-report
           retention-days: 7
+
+  editors:
+    name: Tree-sitter grammar and editor extensions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Add the target Zed builds extensions for
+        run: rustup target add wasm32-wasip2
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: editors/zed
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: editors/vscode/pnpm-lock.yaml
+      - name: Grammar is generated from grammar.js
+        working-directory: editors/tree-sitter-trident
+        run: |
+          npx --yes tree-sitter-cli@${{ env.TREE_SITTER_VERSION }} generate
+          git diff --exit-code -- src
+      - name: Grammar tests and every fixture parses
+        working-directory: editors/tree-sitter-trident
+        run: |
+          npx --yes tree-sitter-cli@${{ env.TREE_SITTER_VERSION }} test
+          npx --yes tree-sitter-cli@${{ env.TREE_SITTER_VERSION }} parse --quiet ../../fixtures/diagrams/*.trd
+      - name: Zed extension builds
+        working-directory: editors/zed
+        run: cargo build --release --target wasm32-wasip2
+      - name: VS Code extension builds and packages
+        working-directory: editors/vscode
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm package

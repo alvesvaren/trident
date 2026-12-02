@@ -1,0 +1,16 @@
+[package]
+name = "zed-trident"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license-file = "../../LICENSE"
+
+# Built by Zed to WebAssembly on its own, not as part of the Rust workspace.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+zed_extension_api = "0.7.0"
