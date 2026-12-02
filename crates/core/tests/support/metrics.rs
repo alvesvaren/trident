@@ -25,6 +25,8 @@ pub struct Metrics {
     pub median_gap: f64,
     /// Node area divided by the area of the nodes' bounding box.
     pub fill: f64,
+    /// Bounding box width divided by height.
+    pub aspect: f64,
 }
 
 pub fn nodes(scene: &Scene) -> Vec<&Item> {
@@ -153,5 +155,6 @@ pub fn measure(scene: &Scene) -> Metrics {
         p10_gap: percentile(&gaps, 0.1),
         median_gap: percentile(&gaps, 0.5),
         fill: if bounds.w * bounds.h > 0.0 { area / (bounds.w * bounds.h) } else { 0.0 },
+        aspect: if bounds.h > 0.0 { bounds.w / bounds.h } else { 0.0 },
     }
 }

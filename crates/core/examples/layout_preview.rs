@@ -102,8 +102,8 @@ fn main() {
     }
 
     println!(
-        "{:<26} {:>5} {:>5} {:>5} {:>5} {:>5} {:>7} {:>7} {:>7} {:>6} {:>8}",
-        "file", "nodes", "edges", "cross", "ovlap", "thru", "minGap", "p10Gap", "medGap", "fill", "ms"
+        "{:<26} {:>5} {:>5} {:>5} {:>5} {:>5} {:>7} {:>7} {:>7} {:>6} {:>6} {:>8}",
+        "file", "nodes", "edges", "cross", "ovlap", "thru", "minGap", "p10Gap", "medGap", "fill", "w/h", "ms"
     );
     for file in files {
         let mut src = std::fs::read_to_string(&file).expect("read file");
@@ -121,8 +121,8 @@ fn main() {
         let m = metrics::measure(&result);
         let name = file.file_stem().unwrap().to_string_lossy().to_string();
         println!(
-            "{:<26} {:>5} {:>5} {:>5} {:>5} {:>5} {:>7.1} {:>7.1} {:>7.1} {:>6.2} {:>8.1}",
-            name, m.nodes, m.edges, m.crossings, m.overlaps, m.through, m.min_gap, m.p10_gap, m.median_gap, m.fill, ms
+            "{:<26} {:>5} {:>5} {:>5} {:>5} {:>5} {:>7.1} {:>7.1} {:>7.1} {:>6.2} {:>6.2} {:>8.1}",
+            name, m.nodes, m.edges, m.crossings, m.overlaps, m.through, m.min_gap, m.p10_gap, m.median_gap, m.fill, m.aspect, ms
         );
         if let Some(dir) = &svg_dir {
             std::fs::write(format!("{dir}/{name}.svg"), svg(&result)).unwrap();
