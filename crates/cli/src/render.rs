@@ -7,21 +7,23 @@ use anyhow::{Context, Result, bail};
 use clap::{Args, ValueEnum};
 use trident_core::{SceneOpts, analyze, scene};
 
-use crate::files;
 use crate::svg::{self, SvgOpts};
 use crate::theme::Theme;
+use crate::{completions, files};
 
 #[derive(Debug, Args)]
 pub struct RenderArgs {
     /// The diagram to render, or `-` for stdin.
+    #[arg(add = completions::diagrams())]
     input: PathBuf,
     /// Where to write the image, or `-` for stdout. Defaults to the input with the format's
     /// extension, or stdout when reading stdin.
-    #[arg(short, long)]
+    #[arg(short, long, add = completions::output())]
     output: Option<PathBuf>,
     /// The image format. Defaults to the output's extension, or PNG.
     #[arg(short, long)]
     format: Option<Format>,
+    /// The colours to draw with.
     #[arg(short, long, default_value = "light")]
     theme: Theme,
     /// Pixels per diagram unit, for PNG.

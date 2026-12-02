@@ -9,13 +9,13 @@ use clap::Args;
 use trident_core::format;
 use trident_core::syntax::text::apply_edits;
 
-use crate::files;
+use crate::{completions, files};
 
 #[derive(Debug, Args)]
 pub struct FmtArgs {
     /// Files or directories to format in place (directories are searched for `.trd` files), or
     /// `-` to format stdin to stdout.
-    #[arg(required = true)]
+    #[arg(required = true, add = completions::diagrams())]
     paths: Vec<PathBuf>,
     /// Changes nothing, and fails if any file is not formatted.
     #[arg(long)]

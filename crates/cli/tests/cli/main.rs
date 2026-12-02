@@ -1,6 +1,7 @@
 //! Runs the `trd` binary as a user would, one module per subcommand.
 
 mod check;
+mod completions;
 mod fmt;
 mod lsp;
 mod render;

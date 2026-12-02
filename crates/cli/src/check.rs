@@ -7,12 +7,12 @@ use anyhow::Result;
 use clap::Args;
 use trident_core::analyze;
 
-use crate::files;
+use crate::{completions, files};
 
 #[derive(Debug, Args)]
 pub struct CheckArgs {
     /// Files or directories to check (directories are searched for `.trd` files), or `-` for stdin.
-    #[arg(required = true)]
+    #[arg(required = true, add = completions::diagrams())]
     paths: Vec<PathBuf>,
     /// Fails on warnings too.
     #[arg(long)]
