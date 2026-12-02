@@ -1,0 +1,4 @@
+*.vsix
+
+# Copied from web/public by the build
+media/FiraCode-VF.woff2

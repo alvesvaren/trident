@@ -1,0 +1,8 @@
+{
+  "name": "tree-sitter-trident",
+  "version": "0.1.0",
+  "description": "Trident grammar for tree-sitter",
+  "private": true,
+  "type": "commonjs",
+  "main": "grammar.js"
+}

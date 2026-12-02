@@ -1,0 +1,18 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "trident",
+      "camelcase": "Trident",
+      "scope": "source.trident",
+      "path": ".",
+      "file-types": ["trd"],
+      "highlights": "../zed/languages/trident/highlights.scm"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "description": "Trident grammar for tree-sitter",
+    "links": { "repository": "https://github.com/alvesvaren/trident" }
+  }
+}
