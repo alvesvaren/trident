@@ -21,7 +21,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::{PI, TAU};
 
 use super::{
-    Ctx, GAP, GROUP_PADDING, IPt, Item, Local, group_local_bounds, layout_nested_local, post_order_groups, pre_order_groups, to_world,
+    Ctx, GAP, GROUP_PADDING, IPt, IRect, Item, Local, MIN_GROUP_SIZE, group_local_bounds, layout_nested_local, post_order_groups,
+    pre_order_groups, to_world,
 };
 use crate::diagrams::class::measure::edge_label_size;
 use crate::diagrams::class::model::{Edge, GroupId, NodeId};
@@ -31,10 +32,45 @@ use engine::{Input, Params};
 use geom::V2;
 
 pub(super) fn layout(ctx: &Ctx) -> Local {
-    let mut local = layout_nested_local(ctx, |gid, local| place_children(ctx, gid, local));
+    let unlocked = layout_unlocked(ctx);
+    if !any_locked(ctx) {
+        return unlocked;
+    }
+    let mut local = layout_nested_local(ctx, |gid, local| place_children_locked(ctx, gid, local, &unlocked));
     if ctx.diagram.groups.len() > 1 {
+        mirror_groups(ctx, &mut local, false, true);
+    }
+    local
+}
+
+fn any_locked(ctx: &Ctx) -> bool {
+    ctx.diagram.nodes.iter().any(|n| n.pos.is_some()) || ctx.diagram.groups.iter().any(|g| g.gid != ctx.diagram.root && g.pos.is_some())
+}
+
+fn has_locked_inside(ctx: &Ctx, gid: GroupId) -> bool {
+    let g = &ctx.diagram.groups[gid.0];
+    g.children_nodes.iter().any(|&n| ctx.diagram.nodes[n.0].pos.is_some())
+        || g.children_groups.iter().any(|&c| ctx.diagram.groups[c.0].pos.is_some() || has_locked_inside(ctx, c))
+}
+
+/// Complete unlocked layout (bottom-up placement, top-down port refinement, and mirroring).
+/// Used directly when nothing is locked, and as the reference frame for tethered placement when
+/// items are locked so groups don't flip or rotate the moment a child is moved.
+fn layout_unlocked(ctx: &Ctx) -> Local {
+    let diagram = ctx.diagram;
+    let empty_box = IRect::at(IPt::default(), MIN_GROUP_SIZE);
+    let mut local = Local {
+        node_pos: vec![IPt::default(); diagram.nodes.len()],
+        group_pos: vec![IPt::default(); diagram.groups.len()],
+        group_bounds: vec![empty_box; diagram.groups.len()],
+    };
+    for gid in post_order_groups(diagram) {
+        place_children_unlocked(ctx, gid, &mut local);
+        local.group_bounds[gid.0] = group_local_bounds(ctx, &local, gid);
+    }
+    if diagram.groups.len() > 1 {
         refine_groups_top_down(ctx, &mut local);
-        mirror_groups(ctx, &mut local);
+        mirror_groups(ctx, &mut local, true, false);
     }
     local
 }
@@ -67,19 +103,22 @@ fn clearance(edge: &Edge) -> f64 {
 const CROSSING_LENGTH: f64 = 300.0;
 
 /// Mirror each group (top-down) in whichever of the four ways makes the diagram's
-/// edges least tangled, and the edges leaving the group shortest.
-fn mirror_groups(ctx: &Ctx, local: &mut Local) {
+/// edges least tangled, and the edges leaving the group shortest. When `hysteresis` is set
+/// (something in the diagram is locked), require a substantial win before flipping a group.
+fn mirror_groups(ctx: &Ctx, local: &mut Local, ignore_locks: bool, hysteresis: bool) {
     let diagram = ctx.diagram;
     for gid in pre_order_groups(diagram) {
         let items = ctx.children(gid);
-        let locked = items.iter().any(|&item| ctx.locked(item).is_some());
+        let locked = !ignore_locks && has_locked_inside(ctx, gid);
         if gid == diagram.root || locked || items.len() < 2 {
             continue;
         }
         let inside: Vec<bool> = diagram.nodes.iter().map(|n| is_within(ctx, n.group, gid)).collect();
 
         let original = local.clone();
-        let mut best = (edge_cost(ctx, local, &inside), (false, false));
+        let original_cost = edge_cost(ctx, local, &inside);
+        let min_gain = if hysteresis { (original_cost * 0.15).max(CROSSING_LENGTH * 0.5) } else { 1e-6 };
+        let mut best = (original_cost, (false, false));
         for flip in [(true, false), (false, true), (true, true)] {
             *local = original.clone();
             mirror_children(ctx, local, gid, flip);
@@ -89,7 +128,9 @@ fn mirror_groups(ctx: &Ctx, local: &mut Local) {
             }
         }
         *local = original;
-        mirror_children(ctx, local, gid, best.1);
+        if best.0 < original_cost - min_gain {
+            mirror_children(ctx, local, gid, best.1);
+        }
     }
 }
 
@@ -208,8 +249,32 @@ fn lifted_clearance(edge: &Edge, depth_a: usize, depth_b: usize) -> f64 {
     }
 }
 
-fn place_children(ctx: &Ctx, gid: GroupId, local: &mut Local) {
-    let diagram = ctx.diagram;
+struct LiftedEdges {
+    edges: Vec<(usize, usize)>,
+    clearances: Vec<f64>,
+    downward: Vec<(usize, usize)>,
+}
+
+fn lift_edges(ctx: &Ctx, items: &[Item]) -> LiftedEdges {
+    let lift = build_lifter(ctx, items);
+    let mut edges = Vec::new();
+    let mut clearances = Vec::new();
+    let mut downward = Vec::new();
+    for edge in &ctx.diagram.edges {
+        let (Some((a, da)), Some((b, db))) = (lift(edge.from), lift(edge.to)) else {
+            continue;
+        };
+        if a == b {
+            continue;
+        }
+        edges.push((a, b));
+        clearances.push(lifted_clearance(edge, da, db));
+        downward.extend(parent_child(edge.arrow.parent_is_target(), a, b));
+    }
+    LiftedEdges { edges, clearances, downward }
+}
+
+fn place_children_unlocked(ctx: &Ctx, gid: GroupId, local: &mut Local) {
     let mut items = ctx.children(gid);
     if items.is_empty() {
         return;
@@ -223,27 +288,92 @@ fn place_children(ctx: &Ctx, gid: GroupId, local: &mut Local) {
             Footprint { offset: V2::new(b.x as f64, b.y as f64), size: V2::new(b.w as f64, b.h as f64) }
         })
         .collect();
-    let locked: Vec<Option<IPt>> = items.iter().map(|&item| ctx.locked(item)).collect();
-    let fixed: Vec<Option<V2>> =
-        locked.iter().zip(&footprints).map(|(p, f)| p.map(|p| V2::new(p.x as f64, p.y as f64) + f.offset + f.size * 0.5)).collect();
     let is_group: Vec<bool> = items.iter().map(|item| matches!(item, Item::Group(_))).collect();
+    let LiftedEdges { edges, clearances, downward } = lift_edges(ctx, &items);
+    let sizes: Vec<(f64, f64)> = footprints.iter().map(|f| (f.size.x, f.size.y)).collect();
+    let fixed = vec![None; items.len()];
+    let params = params_for(ctx, gid);
 
-    let lift = build_lifter(ctx, &items);
-    let mut edges = Vec::new();
-    let mut clearances = Vec::new();
-    let mut downward = Vec::new();
-    for edge in &diagram.edges {
-        let (Some((a, da)), Some((b, db))) = (lift(edge.from), lift(edge.to)) else {
-            continue;
-        };
-        if a == b {
-            continue;
+    let mut centers = engine::layout(
+        &Input {
+            sizes: &sizes,
+            fixed: &fixed,
+            edges: &edges,
+            clearance: &clearances,
+            downward: &downward,
+            initial: None,
+            is_group: &is_group,
+            is_virtual: &[],
+            tether_to_initial: false,
+        },
+        &params,
+    );
+    let min = centers.iter().zip(&footprints).fold(V2::new(f64::INFINITY, f64::INFINITY), |m, (c, f)| {
+        let top_left = *c - f.size * 0.5;
+        V2::new(m.x.min(top_left.x), m.y.min(top_left.y))
+    });
+    let shift = V2::new(GROUP_PADDING as f64, GROUP_PADDING as f64) - min;
+    centers.iter_mut().for_each(|c| *c = *c + shift);
+
+    for (i, &item) in items.iter().enumerate() {
+        let top_left = centers[i] - footprints[i].size * 0.5 - footprints[i].offset;
+        local.set_pos(item, IPt { x: top_left.x.round() as i32, y: top_left.y.round() as i32 });
+    }
+}
+
+fn place_children_locked(ctx: &Ctx, gid: GroupId, local: &mut Local, unlocked: &Local) {
+    let mut items = ctx.children(gid);
+    if items.is_empty() {
+        return;
+    }
+    items.sort_by_key(|&item| ctx.order(item));
+
+    let locked: Vec<Option<IPt>> = items.iter().map(|&item| ctx.locked(item)).collect();
+    let any_item_locked = locked.iter().any(Option::is_some);
+    let any_child_resized =
+        items.iter().any(|&item| matches!(item, Item::Group(g) if local.group_bounds[g.0] != unlocked.group_bounds[g.0]));
+
+    // Unaffected groups keep their exact refined and mirrored positions from the unlocked pass.
+    if !any_item_locked && !any_child_resized {
+        for &item in &items {
+            let pos = match item {
+                Item::Node(n) => unlocked.node_pos[n.0],
+                Item::Group(g) => unlocked.group_pos[g.0],
+            };
+            local.set_pos(item, pos);
         }
-        edges.push((a, b));
-        clearances.push(lifted_clearance(edge, da, db));
-        downward.extend(parent_child(edge.arrow.parent_is_target(), a, b));
+        return;
+    }
+    if locked.iter().all(Option::is_some) {
+        for (&item, pos) in items.iter().zip(&locked) {
+            local.set_pos(item, pos.unwrap());
+        }
+        return;
     }
 
+    let footprints: Vec<Footprint> = items
+        .iter()
+        .map(|&item| {
+            let b = ctx.footprint(local, item);
+            Footprint { offset: V2::new(b.x as f64, b.y as f64), size: V2::new(b.w as f64, b.h as f64) }
+        })
+        .collect();
+    let fixed: Vec<Option<V2>> =
+        locked.iter().zip(&footprints).map(|(p, f)| p.map(|p| V2::new(p.x as f64, p.y as f64) + f.offset + f.size * 0.5)).collect();
+    // Preserve each item's origin from the refined/mirrored unlocked reference layout.
+    let initial: Vec<V2> = items
+        .iter()
+        .zip(&footprints)
+        .map(|(&item, f)| {
+            let p = match item {
+                Item::Node(n) => unlocked.node_pos[n.0],
+                Item::Group(g) => unlocked.group_pos[g.0],
+            };
+            V2::new(p.x as f64, p.y as f64) + f.offset + f.size * 0.5
+        })
+        .collect();
+    let is_group: Vec<bool> = items.iter().map(|item| matches!(item, Item::Group(_))).collect();
+    let LiftedEdges { edges, clearances, downward } = lift_edges(ctx, &items);
     let sizes: Vec<(f64, f64)> = footprints.iter().map(|f| (f.size.x, f.size.y)).collect();
     let params = params_for(ctx, gid);
     let input = Input {
@@ -252,34 +382,13 @@ fn place_children(ctx: &Ctx, gid: GroupId, local: &mut Local) {
         edges: &edges,
         clearance: &clearances,
         downward: &downward,
-        initial: None,
+        initial: Some(&initial),
         is_group: &is_group,
         is_virtual: &[],
         tether_to_initial: true,
     };
 
-    if fixed.iter().all(Option::is_some) {
-        for (&item, pos) in items.iter().zip(&locked) {
-            local.set_pos(item, pos.unwrap());
-        }
-        return;
-    }
-
-    // The layout this group gets with nothing locked, starting at the group's padding
-    // like the other layouts.
-    let unlocked_fixed = vec![None; items.len()];
-    let mut unlocked = engine::layout(&Input { fixed: &unlocked_fixed, ..input }, &params);
-    let min = unlocked.iter().zip(&footprints).fold(V2::new(f64::INFINITY, f64::INFINITY), |m, (c, f)| {
-        let top_left = *c - f.size * 0.5;
-        V2::new(m.x.min(top_left.x), m.y.min(top_left.y))
-    });
-    let shift = V2::new(GROUP_PADDING as f64, GROUP_PADDING as f64) - min;
-    unlocked.iter_mut().for_each(|c| *c = *c + shift);
-
-    // With locked boxes, the others start from where they'd be unlocked: dragging one
-    // box (which locks it) then only nudges its surroundings instead of reshuffling.
-    let centers =
-        if fixed.iter().any(Option::is_some) { engine::layout(&Input { initial: Some(&unlocked), ..input }, &params) } else { unlocked };
+    let centers = if any_item_locked { engine::layout(&input, &params) } else { engine::settle(&input, &params) };
 
     for (i, &item) in items.iter().enumerate() {
         let top_left = centers[i] - footprints[i].size * 0.5 - footprints[i].offset;
@@ -312,7 +421,7 @@ fn refine_groups_top_down(ctx: &Ctx, local: &mut Local) {
 fn refine_one_group(ctx: &Ctx, gid: GroupId, local: &mut Local) -> bool {
     let diagram = ctx.diagram;
     let mut items = ctx.children(gid);
-    if items.len() < 2 || items.iter().any(|&item| ctx.locked(item).is_some()) {
+    if items.len() < 2 {
         return false;
     }
     items.sort_by_key(|&item| ctx.order(item));
@@ -481,17 +590,15 @@ fn refine_one_group(ctx: &Ctx, gid: GroupId, local: &mut Local) -> bool {
     let old_b = local.group_bounds[gid.0];
     let new_b = group_local_bounds(ctx, local, gid);
     local.group_bounds[gid.0] = new_b;
-    if ctx.locked(Item::Group(gid)).is_none() {
-        let old_pos = local.group_pos[gid.0];
-        let old_cx2 = old_pos.x * 2 + old_b.x * 2 + old_b.w;
-        let old_cy2 = old_pos.y * 2 + old_b.y * 2 + old_b.h;
-        local.group_pos[gid.0] = IPt { x: (old_cx2 - new_b.x * 2 - new_b.w) / 2, y: (old_cy2 - new_b.y * 2 - new_b.h) / 2 };
-    }
+    let old_pos = local.group_pos[gid.0];
+    let old_cx2 = old_pos.x * 2 + old_b.x * 2 + old_b.w;
+    let old_cy2 = old_pos.y * 2 + old_b.y * 2 + old_b.h;
+    local.group_pos[gid.0] = IPt { x: (old_cx2 - new_b.x * 2 - new_b.w) / 2, y: (old_cy2 - new_b.y * 2 - new_b.h) / 2 };
     true
 }
 
-/// After child groups resize during top-down refinement, recompute bounds bottom-up and
-/// gently relax any parent whose child groups now overlap or crowd an edge.
+/// After child groups resize during unlocked top-down refinement, recompute bounds bottom-up
+/// and gently relax any parent whose child groups now overlap or crowd an edge.
 fn relax_groups_bottom_up(ctx: &Ctx, local: &mut Local) {
     let diagram = ctx.diagram;
     for gid in post_order_groups(diagram) {
@@ -512,12 +619,7 @@ fn relax_groups_bottom_up(ctx: &Ctx, local: &mut Local) {
                 Footprint { offset: V2::new(b.x as f64, b.y as f64), size: V2::new(b.w as f64, b.h as f64) }
             })
             .collect();
-        let locked: Vec<Option<IPt>> = items.iter().map(|&item| ctx.locked(item)).collect();
-        let fixed: Vec<Option<V2>> =
-            locked.iter().zip(&footprints).map(|(p, f)| p.map(|p| V2::new(p.x as f64, p.y as f64) + f.offset + f.size * 0.5)).collect();
-        if fixed.iter().all(Option::is_some) {
-            continue;
-        }
+        let fixed: Vec<Option<V2>> = vec![None; items.len()];
         let current: Vec<V2> = items
             .iter()
             .zip(&footprints)
@@ -530,22 +632,7 @@ fn relax_groups_bottom_up(ctx: &Ctx, local: &mut Local) {
             })
             .collect();
         let is_group: Vec<bool> = items.iter().map(|item| matches!(item, Item::Group(_))).collect();
-
-        let lift = build_lifter(ctx, &items);
-        let mut edges = Vec::new();
-        let mut clearances = Vec::new();
-        let mut downward = Vec::new();
-        for edge in &diagram.edges {
-            let (Some((a, da)), Some((b, db))) = (lift(edge.from), lift(edge.to)) else {
-                continue;
-            };
-            if a == b {
-                continue;
-            }
-            edges.push((a, b));
-            clearances.push(lifted_clearance(edge, da, db));
-            downward.extend(parent_child(edge.arrow.parent_is_target(), a, b));
-        }
+        let LiftedEdges { edges, clearances, downward } = lift_edges(ctx, &items);
 
         let sizes: Vec<(f64, f64)> = footprints.iter().map(|f| (f.size.x, f.size.y)).collect();
         let params = params_for(ctx, gid);
@@ -559,27 +646,24 @@ fn relax_groups_bottom_up(ctx: &Ctx, local: &mut Local) {
                 initial: Some(&current),
                 is_group: &is_group,
                 is_virtual: &[],
-                tether_to_initial: true,
+                tether_to_initial: false,
             },
             &params,
         );
-        if !fixed.iter().any(Option::is_some) {
-            let min = centers.iter().zip(&footprints).fold(V2::new(f64::INFINITY, f64::INFINITY), |m, (c, f)| {
-                let top_left = *c - f.size * 0.5;
-                V2::new(m.x.min(top_left.x), m.y.min(top_left.y))
-            });
-            let shift = V2::new(GROUP_PADDING as f64, GROUP_PADDING as f64) - min;
-            centers.iter_mut().for_each(|c| *c = *c + shift);
-        }
+        let min = centers.iter().zip(&footprints).fold(V2::new(f64::INFINITY, f64::INFINITY), |m, (c, f)| {
+            let top_left = *c - f.size * 0.5;
+            V2::new(m.x.min(top_left.x), m.y.min(top_left.y))
+        });
+        let shift = V2::new(GROUP_PADDING as f64, GROUP_PADDING as f64) - min;
+        centers.iter_mut().for_each(|c| *c = *c + shift);
         for (i, &item) in items.iter().enumerate() {
             let top_left = centers[i] - footprints[i].size * 0.5 - footprints[i].offset;
-            let pos = locked[i].unwrap_or(IPt { x: top_left.x.round() as i32, y: top_left.y.round() as i32 });
-            local.set_pos(item, pos);
+            local.set_pos(item, IPt { x: top_left.x.round() as i32, y: top_left.y.round() as i32 });
         }
 
         let relaxed_b = group_local_bounds(ctx, local, gid);
         local.group_bounds[gid.0] = relaxed_b;
-        if gid != diagram.root && ctx.locked(Item::Group(gid)).is_none() {
+        if gid != diagram.root {
             let old_pos = local.group_pos[gid.0];
             let old_cx2 = old_pos.x * 2 + old_b.x * 2 + old_b.w;
             let old_cy2 = old_pos.y * 2 + old_b.y * 2 + old_b.h;
@@ -764,5 +848,165 @@ mod tests {
         assert_eq!(placed.node_world[a1.0].x, 60.0);
         assert_eq!(placed.node_world[a1.0].y, 60.0);
         assert!(!placed.group_world[g1.0].overlaps(&placed.group_world[g2.0]));
+    }
+
+    #[test]
+    fn dragging_node_inside_refined_group_does_not_flip_group() {
+        let make = |lock_r0: Option<(f64, f64)>| {
+            let mut b = Builder::new(Algorithm::Organic);
+            let root = b.root();
+            let left = b.group(root);
+            let right = b.group(root);
+            let l: Vec<NodeId> = (0..4).map(|i| b.node(left, &format!("L{i}"), 120.0, 50.0)).collect();
+            let r: Vec<NodeId> = (0..4).rev().map(|i| b.node(right, &format!("R{i}"), 120.0, 50.0)).collect();
+            for i in 0..4 {
+                b.edge(l[i], r[3 - i], "-->");
+            }
+            if let Some((x, y)) = lock_r0 {
+                b.lock_node(r[0], x, y);
+            }
+            let (diagram, sizes) = b.build();
+            (right, r, layout_diagram(&diagram, &sizes))
+        };
+
+        let (right, r, before) = make(None);
+        let r0_local_x = before.node_world[r[0].0].x - before.group_origin[right.0].x;
+        let r0_local_y = before.node_world[r[0].0].y - before.group_origin[right.0].y;
+        let (_, _, after) = make(Some((r0_local_x + 15.0, r0_local_y + 10.0)));
+
+        // None of the untouched siblings in `right` or nodes in `left` should flip or jump.
+        for i in 0..before.node_world.len() {
+            if i == r[0].0 {
+                continue;
+            }
+            let a = before.node_world[i].center();
+            let b = after.node_world[i].center();
+            let moved = (V2::new(b.x, b.y) - V2::new(a.x, a.y)).len();
+            assert!(moved < 30.0, "node {i} jumped {moved:.1}px when nudging one child in a refined group");
+        }
+        for (i, a) in after.node_world.iter().enumerate() {
+            for b in &after.node_world[i + 1..] {
+                assert!(!a.overlaps(b), "nodes overlap after drag: {a:?} vs {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn dragging_satellite_leaves_core_in_place() {
+        let mut b = Builder::new(Algorithm::Organic);
+        let root = b.root();
+        let student = b.node(root, "Student", 120.0, 60.0);
+        let course = b.node(root, "Course", 120.0, 60.0);
+        let program = b.node(root, "Program", 120.0, 60.0);
+        let takes = b.node(root, "Takes", 80.0, 80.0);
+        let idnr = b.node(root, "idnr", 60.0, 60.0);
+        let name = b.node(root, "name", 60.0, 60.0);
+        for (from, to) in [(student, takes), (takes, course), (student, program), (program, course), (idnr, student), (name, student)] {
+            b.edge(from, to, "---");
+        }
+        let (diagram, sizes) = b.build();
+        let before = layout_diagram(&diagram, &sizes);
+
+        // Lock satellite `idnr` 50px away from its unlocked spot (clear of other nodes).
+        let mut moved_diagram = diagram;
+        let idnr_rect = before.node_world[idnr.0];
+        let dir = V2::new(
+            idnr_rect.center().x - before.node_world[student.0].center().x,
+            idnr_rect.center().y - before.node_world[student.0].center().y,
+        );
+        let u = dir * (1.0 / dir.len());
+        moved_diagram.nodes[idnr.0].pos =
+            Some(crate::geometry::Pt::new((idnr_rect.x + u.x * 50.0).round(), (idnr_rect.y + u.y * 50.0).round()));
+        let after = layout_diagram(&moved_diagram, &sizes);
+
+        for core_node in [student, course, program, takes, name] {
+            let a = before.node_world[core_node.0].center();
+            let b = after.node_world[core_node.0].center();
+            let moved = (V2::new(b.x, b.y) - V2::new(a.x, a.y)).len();
+            assert!(moved < 1.0, "node {} moved {moved:.1}px when dragging satellite idnr", moved_diagram.nodes[core_node.0].id);
+        }
+    }
+
+    #[test]
+    fn dragging_core_node_moves_neighbours_smoothly() {
+        let (ids, before) = er(None);
+        let course_idx = ids.iter().position(|id| id == "Course").unwrap();
+        let start = before.node_world[course_idx];
+
+        let mut b = Builder::new(Algorithm::Organic);
+        let root = b.root();
+        let student = b.node(root, "Student", 120.0, 60.0);
+        let course = b.node(root, "Course", 120.0, 60.0);
+        let program = b.node(root, "Program", 120.0, 60.0);
+        let takes = b.node(root, "Takes", 80.0, 80.0);
+        let teaches = b.node(root, "Teaches", 80.0, 80.0);
+        let in_ = b.node(root, "In", 80.0, 80.0);
+        let teacher = b.node(root, "Teacher", 120.0, 60.0);
+        let idnr = b.node(root, "idnr", 60.0, 60.0);
+        let name = b.node(root, "name", 60.0, 60.0);
+        let code = b.node(root, "code", 60.0, 60.0);
+        for (from, to) in [
+            (student, takes),
+            (takes, course),
+            (teacher, teaches),
+            (teaches, course),
+            (student, in_),
+            (in_, program),
+            (program, course),
+            (idnr, student),
+            (name, student),
+            (code, course),
+        ] {
+            b.edge(from, to, "---");
+        }
+        let (mut diagram, sizes) = b.build();
+
+        let mut prev = before;
+        for step in 1..=15 {
+            diagram.nodes[course.0].pos = Some(crate::geometry::Pt::new(start.x + (step as f64) * 15.0, start.y + (step as f64) * 8.0));
+            let next = layout_diagram(&diagram, &sizes);
+            for (i, a) in next.node_world.iter().enumerate() {
+                for b in &next.node_world[i + 1..] {
+                    assert!(!a.overlaps(b), "step {step}: overlap between {} and {}", ids[i], ids[i + 1]);
+                }
+            }
+            for (i, id) in ids.iter().enumerate() {
+                if i == course.0 {
+                    continue;
+                }
+                let p0 = prev.node_world[i].center();
+                let p1 = next.node_world[i].center();
+                let jump = (V2::new(p1.x, p1.y) - V2::new(p0.x, p0.y)).len();
+                assert!(jump < 60.0, "step {step}: {id} jumped {jump:.1}px on a 17px drag step");
+            }
+            prev = next;
+        }
+    }
+
+    #[test]
+    fn dragging_group_slightly_does_not_mirror_sibling_group() {
+        let mut b = Builder::new(Algorithm::Organic);
+        let root = b.root();
+        let left = b.group(root);
+        let right = b.group(root);
+        let l: Vec<NodeId> = (0..4).map(|i| b.node(left, &format!("L{i}"), 120.0, 50.0)).collect();
+        let r: Vec<NodeId> = (0..4).rev().map(|i| b.node(right, &format!("R{i}"), 120.0, 50.0)).collect();
+        for i in 0..4 {
+            b.edge(l[i], r[3 - i], "-->");
+        }
+        let (mut diagram, sizes) = b.build();
+        let before = layout_diagram(&diagram, &sizes);
+
+        let left_origin = before.group_origin[left.0];
+        diagram.groups[left.0].pos = Some(crate::geometry::Pt::new(left_origin.x + 20.0, left_origin.y + 15.0));
+        let after = layout_diagram(&diagram, &sizes);
+
+        for &nid in &r {
+            let a = before.node_world[nid.0].center();
+            let b = after.node_world[nid.0].center();
+            let moved = (V2::new(b.x, b.y) - V2::new(a.x, a.y)).len();
+            assert!(moved < 40.0, "sibling group node jumped {moved:.1}px on a small group drag");
+        }
+        assert!(!after.group_world[left.0].overlaps(&after.group_world[right.0]));
     }
 }

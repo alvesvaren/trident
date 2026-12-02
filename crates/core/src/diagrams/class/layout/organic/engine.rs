@@ -84,6 +84,8 @@ const RELAX_ROUNDS: usize = 300;
 const SATELLITE_STRETCH: [f64; 3] = [1.0, 1.5, 2.5];
 /// Moves that improve the energy less than this aren't worth disturbing the layout for.
 const MIN_GAIN: f64 = 0.05;
+/// Higher bar while tethered to an existing layout, so small drags don't cause jumps.
+const TETHERED_MIN_GAIN: f64 = 0.5;
 /// Components bigger than this only get one starting shape.
 const MULTI_START_LIMIT: usize = 60;
 /// Roughly how many segment tests untangling may spend per component before it stops
@@ -245,9 +247,17 @@ impl<'a> Engine<'a> {
         let edges: Vec<(usize, usize)> = (0..n).flat_map(|a| nbrs[a].iter().filter(move |&&b| a < b).map(move |&b| (a, b))).collect();
         let edge_weight: Vec<usize> = edges.iter().map(|&(a, b)| edge_info[&(a, b)].1).collect();
 
+        let keep_fixed_satellites = input.initial.is_some() && input.tether_to_initial;
         let anchor: Vec<Option<usize>> = (0..n)
             .map(|i| match nbrs[i].as_slice() {
-                [a] if !is_group[i] && !is_virtual[i] && !is_virtual[*a] && input.fixed[i].is_none() && nbrs[*a].len() > 1 => Some(*a),
+                [a] if !is_group[i]
+                    && !is_virtual[i]
+                    && !is_virtual[*a]
+                    && (input.fixed[i].is_none() || keep_fixed_satellites)
+                    && nbrs[*a].len() > 1 =>
+                {
+                    Some(*a)
+                }
                 _ => None,
             })
             .collect();
@@ -346,17 +356,23 @@ impl<'a> Engine<'a> {
     /// Re-settle from current positions after box sizes changed, keeping the relative topology.
     fn settle(&mut self) {
         let components = self.core_components();
+        let tethered = self.tether_to_initial && self.initial.is_some();
         for core in &components {
             if core.len() > 1 {
                 self.evaluations = 0;
                 self.set_scene(core);
+                if tethered {
+                    self.tether = self.initial.clone();
+                }
                 let mut dist = self.ideal_distances(core, true);
                 // Pull boxes tightly into their updated sizes without flipping topology.
                 self.stress(core, &mut dist, 80, false);
+                dist = self.ideal_distances(core, true);
                 let improved = self.untangle(core, &dist);
                 if improved {
                     self.stress(core, &mut dist, 30, true);
                 }
+                self.tether = None;
             }
             self.place_satellites(core);
         }
@@ -368,7 +384,7 @@ impl<'a> Engine<'a> {
                 all
             })
             .collect();
-        if !self.fixed.iter().any(Option::is_some) {
+        if !tethered && !self.fixed.iter().any(Option::is_some) {
             self.pack(&full);
         }
         self.relax();
@@ -415,25 +431,16 @@ impl<'a> Engine<'a> {
         let mut dist = self.ideal_distances(core, false);
         self.set_scene(core);
         if has_fixed && self.tether_to_initial {
-            // Start from where the boxes already are (the unlocked layout, when known) or
-            // grow outwards from the fixed boxes, whichever untangles better. Ties keep
-            // the boxes where they were.
-            let current: Vec<V2> = core.iter().map(|&v| self.pos[v]).collect();
-            self.tether = self.initial.clone();
-            self.stress(core, &mut dist, 300, false);
-            let kept = (self.tangle(core), core.iter().map(|&v| self.pos[v]).collect::<Vec<_>>());
-            for (&v, &p) in core.iter().zip(&current) {
-                self.pos[v] = p;
-            }
-            let tether = self.tether.take();
-            // The tethered start usually wins, so this one gets a shorter run.
-            self.init_around_fixed(core, &dist);
-            self.stress(core, &mut dist, 100, false);
-            if self.tangle(core) >= kept.0 {
-                for (&v, &p) in core.iter().zip(&kept.1) {
-                    self.pos[v] = p;
-                }
-                self.tether = tether;
+            if self.initial.is_some() {
+                // Keep the existing arrangement and let stress smoothly adjust around the fixed boxes.
+                self.tether = self.initial.clone();
+                self.stress(core, &mut dist, 300, false);
+                dist = self.ideal_distances(core, true);
+            } else {
+                // No reference layout was supplied; grow outwards from the fixed boxes.
+                self.init_around_fixed(core, &dist);
+                self.stress(core, &mut dist, 300, false);
+                dist = self.ideal_distances(core, true);
             }
         } else if has_fixed {
             // Virtual-port refinement: try the best-aligned orthogonal orientation of the
@@ -490,7 +497,13 @@ impl<'a> Engine<'a> {
             dist = self.ideal_distances(core, true);
         }
 
-        let untangle_rounds = if core.iter().any(|&v| self.is_virtual[v]) { 2 } else { 3 };
+        let untangle_rounds = if self.tether.is_some() {
+            1
+        } else if core.iter().any(|&v| self.is_virtual[v]) {
+            2
+        } else {
+            3
+        };
         for _ in 0..untangle_rounds {
             let improved = self.untangle(core, &dist);
             self.stress(core, &mut dist, 30, true);
@@ -1093,18 +1106,25 @@ impl<'a> Engine<'a> {
         penalty
     }
 
-    /// The stress part of [`Self::energy`]: how far `v` is from its ideal distances.
-    /// Everything else in the energy is non-negative, so this is a lower bound for it.
+    /// The stress part of [`Self::energy`]: how far `v` is from its ideal distances (and from its
+    /// tether home, when tethered). Everything else in the energy is non-negative, so this is a
+    /// lower bound for it.
     fn stress_of(&self, v: usize, dist: &Distances, core: &[usize]) -> f64 {
         let mut stress = 0.0;
+        let mut den = 0.0;
         for &u in core {
             if u != v {
                 let w = dist.weight(v, u);
                 if w > 0.0 {
                     let e = (self.pos[v] - self.pos[u]).len() - dist.get(v, u);
                     stress += e * e * w;
+                    den += w;
                 }
             }
+        }
+        if let Some(home) = self.tether.as_ref().map(|t| t[v]) {
+            let d = self.pos[v] - home;
+            stress += (TETHER * den) * (d.x * d.x + d.y * d.y);
         }
         STRESS_WEIGHT * stress
     }
@@ -1120,9 +1140,11 @@ impl<'a> Engine<'a> {
 
     fn untangle(&mut self, core: &[usize], dist: &Distances) -> bool {
         let mut any = false;
+        let tethered = self.tether.is_some();
+        let max_passes = if tethered { 2 } else { 8 };
         // Nodes that found nothing better, and nothing has moved near them since.
         let mut settled = vec![false; self.n];
-        for _ in 0..8 {
+        for _ in 0..max_passes {
             if self.evaluations > self.evaluation_budget() {
                 break;
             }
@@ -1135,13 +1157,17 @@ impl<'a> Engine<'a> {
                     continue;
                 }
                 let conflicts = self.conflicts(v);
-                if conflicts.is_clean() && self.angle_penalty(v) == 0.0 {
+                if tethered {
+                    if conflicts.hard() == 0 {
+                        continue;
+                    }
+                } else if conflicts.is_clean() && self.angle_penalty(v) == 0.0 {
                     continue;
                 }
                 let before = self.pos[v];
-                let moved = if self.try_relocate(v, core, dist) {
+                let moved = if self.try_relocate(v, core, dist, conflicts.hard()) {
                     Some((v, None))
-                } else if conflicts.hard() > 0 {
+                } else if !tethered && conflicts.hard() > 0 {
                     self.try_swap(v, core, dist).map(|u| (v, Some(u)))
                 } else {
                     None
@@ -1222,8 +1248,10 @@ impl<'a> Engine<'a> {
         out
     }
 
-    fn try_relocate(&mut self, v: usize, core: &[usize], dist: &Distances) -> bool {
+    fn try_relocate(&mut self, v: usize, core: &[usize], dist: &Distances, start_hard: usize) -> bool {
         let start = self.pos[v];
+        let tethered = self.tether.is_some();
+        let min_gain = if tethered { TETHERED_MIN_GAIN } else { MIN_GAIN };
         let mut best = (self.energy(v, dist, core), start);
         // Cheapest stress first; once the stress alone can't beat the best, nothing can.
         let mut cands: Vec<(f64, V2)> = self
@@ -1236,13 +1264,25 @@ impl<'a> Engine<'a> {
             .collect();
         cands.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (stress, cand) in cands {
-            if stress >= best.0 - MIN_GAIN {
+            if stress >= best.0 - min_gain {
                 break;
             }
             self.pos[v] = cand;
-            let e = self.energy(v, dist, core);
-            if e < best.0 - MIN_GAIN {
-                best = (e, cand);
+            if tethered {
+                self.evaluations += 1;
+                let conflicts = self.conflicts(v);
+                if conflicts.hard() >= start_hard {
+                    continue;
+                }
+                let e = stress + conflicts.cost() + ANGLE_COST * self.angle_penalty(v);
+                if e < best.0 - min_gain {
+                    best = (e, cand);
+                }
+            } else {
+                let e = self.energy(v, dist, core);
+                if e < best.0 - min_gain {
+                    best = (e, cand);
+                }
             }
         }
         self.pos[v] = best.1;
@@ -1280,16 +1320,22 @@ impl<'a> Engine<'a> {
 
     fn place_satellites(&mut self, core: &[usize]) {
         self.set_scene(core);
+        // Add fixed satellites first so free satellites avoid them without moving them.
+        let fixed_sats: Vec<usize> = core.iter().flat_map(|&a| self.satellites[a].iter().copied()).filter(|&s| !self.is_free(s)).collect();
+        for s in fixed_sats {
+            self.add_to_scene(s);
+        }
         for &a in core {
-            let sats = self.satellites[a].clone();
-            if sats.is_empty() {
+            let free_sats: Vec<usize> = self.satellites[a].iter().copied().filter(|&s| self.is_free(s)).collect();
+            if free_sats.is_empty() {
                 continue;
             }
             let pa = self.pos[a];
-            let mut taken: Vec<f64> = self.nbrs[a].iter().filter(|&&u| self.is_core(u)).map(|&u| (self.pos[u] - pa).angle()).collect();
+            let mut taken: Vec<f64> =
+                self.nbrs[a].iter().filter(|&&u| self.is_core(u) || !self.is_free(u)).map(|&u| (self.pos[u] - pa).angle()).collect();
             taken.sort_by(f64::total_cmp);
 
-            for (&s, angle) in sats.iter().zip(fan_out(&taken, sats.len())) {
+            for (&s, angle) in free_sats.iter().zip(fan_out(&taken, free_sats.len())) {
                 // Keep a satellite on the side it was on before something got locked.
                 let angle =
                     if self.tether_to_initial { self.initial.as_ref().map_or(angle, |init| (init[s] - init[a]).angle()) } else { angle };
@@ -1319,13 +1365,14 @@ impl<'a> Engine<'a> {
         self.incident[a].push(ei);
         self.incident[s].push(ei);
 
+        let angle_weight = if self.tether_to_initial && self.initial.is_some() { 2.0 } else { 0.5 };
         let mut best = (f64::INFINITY, V2::default());
         for step in 0..36 {
             // 0, +10°, -10°, +20°, ... all the way around.
             let offset = (((step + 1) / 2) as f64) * (PI / 18.0) * if step % 2 == 1 { 1.0 } else { -1.0 };
             for (si, stretch) in SATELLITE_STRETCH.into_iter().enumerate() {
                 self.pos[s] = at(self, angle + offset, stretch);
-                let cost = self.conflicts(s).cost() + ANGLE_COST * self.angle_penalty(s) + offset.abs() * 0.5 + si as f64 * 0.6;
+                let cost = self.conflicts(s).cost() + ANGLE_COST * self.angle_penalty(s) + offset.abs() * angle_weight + si as f64 * 0.6;
                 if cost < best.0 - 1e-9 {
                     best = (cost, self.pos[s]);
                 }
