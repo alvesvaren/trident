@@ -1,13 +1,13 @@
 //! `trd render`: a `.trd` file to an SVG or PNG image.
 
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use clap::{Args, ValueEnum};
-use trident_core::syntax::diagnostic::{LocatedDiagnostic, Severity};
 use trident_core::{SceneOpts, analyze, scene};
 
+use crate::files;
 use crate::svg::{self, SvgOpts};
 use crate::theme::Theme;
 
@@ -56,14 +56,8 @@ pub fn run(args: RenderArgs) -> Result<()> {
     if !(args.scale > 0.0 && args.scale.is_finite()) {
         bail!("--scale must be a positive number");
     }
-    let stdin = args.input.as_os_str() == "-";
-    let src = if stdin {
-        let mut src = String::new();
-        std::io::stdin().read_to_string(&mut src).context("could not read stdin")?;
-        src
-    } else {
-        std::fs::read_to_string(&args.input).with_context(|| format!("could not read {}", args.input.display()))?
-    };
+    let stdin = files::is_stdin(&args.input);
+    let src = files::read(&args.input)?;
 
     let format = args.format.or_else(|| args.output.as_deref().and_then(Format::from_path)).unwrap_or(Format::Png);
     let output = match args.output {
@@ -72,8 +66,7 @@ pub fn run(args: RenderArgs) -> Result<()> {
         None => args.input.with_extension(format.extension()),
     };
 
-    let name = if stdin { "<stdin>".into() } else { args.input.display().to_string() };
-    report(&name, &analyze(&src).diagnostics);
+    files::report(&files::name(&args.input), &analyze(&src).diagnostics);
 
     let svg = svg::render(&scene(&src, &SceneOpts::default()), &SvgOpts { palette: args.theme.palette(), background: args.background });
     let bytes = match format {
@@ -81,24 +74,10 @@ pub fn run(args: RenderArgs) -> Result<()> {
         Format::Png => crate::png::render(&svg, args.scale)?,
     };
 
-    if output.as_os_str() == "-" {
+    if files::is_stdin(&output) {
         std::io::stdout().lock().write_all(&bytes).context("could not write to stdout")?;
     } else {
         std::fs::write(&output, bytes).with_context(|| format!("could not write {}", output.display()))?;
     }
     Ok(())
-}
-
-/// Problems go to stderr. Lines that fail to parse are left out of the drawing, so they never
-/// stop the render.
-fn report(name: &str, diagnostics: &[LocatedDiagnostic]) {
-    for d in diagnostics {
-        let severity = match d.severity {
-            Severity::Error => "error",
-            Severity::Warning => "warning",
-            Severity::Info => continue,
-        };
-        let at = d.range.start;
-        eprintln!("{name}:{}:{}: {severity}[{}]: {}", at.line + 1, at.character + 1, d.code, d.message);
-    }
 }

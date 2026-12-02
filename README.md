@@ -99,16 +99,30 @@ Every directional arrow has a reversed form, such as `<--`, `<|--` or `--*`. Rel
 
 ### Command line
 
-`trd` renders a diagram without the editor:
+`trd` works on diagrams without the editor:
 
 ```sh
 cargo install --path crates/cli
 trd render diagram.trd                    # writes diagram.png
 trd render diagram.trd -o out.svg --theme dark --background
 cat diagram.trd | trd render - --scale 4 > out.png
+trd check docs/                           # fails if any .trd file has errors
+trd fmt docs/                             # formats every .trd file in place
+trd fmt --check docs/                     # fails if any file is not formatted
+trd lsp                                   # the language server, over stdio
 ```
 
-The output defaults to the input with the format's extension, or stdout when reading stdin. The format follows the `-o` path's extension, `--format` overrides it, and PNG is the fallback. `--scale` sets pixels per diagram unit (default 2). The background is transparent unless `--background` fills it with the theme's canvas colour. Diagnostics go to stderr; like the canvas, lines that fail to parse are left out and the rest still renders. The PNG uses an embedded Fira Code, so it looks the same on every machine.
+**`render`**: the output defaults to the input with the format's extension, or stdout when reading stdin. The format follows the `-o` path's extension, `--format` overrides it, and PNG is the fallback. `--scale` sets pixels per diagram unit (default 2). The background is transparent unless `--background` fills it with the theme's canvas colour. Like the canvas, lines that fail to parse are left out and the rest still renders. The PNG uses an embedded Fira Code, so it looks the same on every machine.
+
+**`check`** and **`fmt`** take files, directories (searched for `.trd` files, skipping hidden ones) or `-` for stdin. `check` exits 1 on errors, and on warnings too with `--deny-warnings`. `fmt` is the editor's Format: it rewrites only files that change, and `fmt -` writes to stdout. Every command prints diagnostics to stderr as `file:line:column: severity[code]: message`.
+
+**`lsp`** is the same server the web editor runs, with completion, hover, diagnostics, quick fixes, rename and formatting. Point an editor at `trd lsp` for `.trd` files. In Neovim:
+
+```lua
+vim.filetype.add({ extension = { trd = "trident" } })
+vim.lsp.config("trident", { cmd = { "trd", "lsp" }, filetypes = { "trident" } })
+vim.lsp.enable("trident")
+```
 
 ## Developing
 
@@ -139,21 +153,21 @@ To compare layouts outside the browser, run `cargo run --release --example layou
 ```
 crates/core   trident-core   the language as pure functions: source text in, data out
 crates/lsp    trident-lsp    a language server: documents by URI, LSP plus trident/scene and trident/canvasEdit
-crates/cli    trident-cli    the `trd` command line: renders files to SVG and PNG
+crates/cli    trident-cli    the `trd` command line: render, check, format, and the language server over stdio
 web/                         React app: an LSP client with a canvas
 fixtures/                    acceptance corpus (see fixtures/README.md)
 e2e/                         Playwright tests of the app
 ```
 
-Dependencies run one way: `web` talks to `trident-lsp`, which calls `trident-core`. `trident-cli` calls `trident-core` directly. The core knows nothing about LSP or WASM.
+Dependencies run one way: `web` talks to `trident-lsp`, which calls `trident-core`. `trident-cli` calls `trident-core` directly, and runs `trident-lsp` for `trd lsp`. The core knows nothing about LSP or WASM.
 
 - **`trident-core`** (`crates/core/src`)
   - `lib.rs`: `analyze`, `scene`, `edit`, `format`, and the editor queries (hover, completion, rename and so on).
   - `syntax/`: shared by every diagram kind. Lines and tokens, markup, positions (`LineIndex` converts to editor positions), diagnostics, line diffs.
   - `diagrams/class/`: class content. `vocab.rs` is every keyword, arrow and layout with its docs. `parse.rs` builds a lossless tree (`cst.rs`). `build.rs` resolves it into `model.rs` and a symbol table. `measure.rs`, `layout/` and `route.rs` produce the scene. `edit.rs` and `format.rs` return minimal text edits. `ide/` answers the editor.
   - `scene.rs`: the generic drawing the canvas renders. `api.rs`: the public inputs and outputs.
-- **`trident-lsp`** (`crates/lsp/src`): `server.rs` turns JSON-RPC messages into core calls, with no transport. `language.rs` holds the editor requests. `worker.rs` runs it in a browser Web Worker. A stdio binary for VS Code would be one more small file.
-- **`trident-cli`** (`crates/cli/src`): `main.rs` lists the subcommands, one module each (`render.rs`). `svg.rs` draws a scene like the canvas's export, with the colours in `theme.rs` copied from `web/src/index.css`. `png.rs` rasterizes it with resvg and the fonts in `crates/cli/fonts`.
+- **`trident-lsp`** (`crates/lsp/src`): `server.rs` turns JSON-RPC messages into core calls, with no transport. `language.rs` holds the editor requests. `worker.rs` runs it in a browser Web Worker, and `trd lsp` runs it over stdio.
+- **`trident-cli`** (`crates/cli/src`): `main.rs` lists the subcommands, one module each (`render.rs`, `check.rs`, `fmt.rs`, `lsp.rs`), with `files.rs` for what they share. `svg.rs` draws a scene like the canvas's export, with the colours in `theme.rs` copied from `web/src/index.css`. `png.rs` rasterizes it with resvg and the fonts in `crates/cli/fonts`.
 - **`web/src`**: `lsp/` (worker and client), `editor/` (Monaco models are the only copy of each document's text, plus providers and formatting), `canvas/` (scene store, SVG views, drag and resize, export), `documents/` (the document list and its menu), `ui/` (shared components and theme).
 
 TypeScript types for everything that crosses the worker boundary are generated from Rust by tsify into `web/wasm/trident.d.ts`.

@@ -869,7 +869,9 @@ dependencies = [
  "anyhow",
  "clap",
  "resvg",
+ "serde_json",
  "trident-core",
+ "trident-lsp",
 ]
 
 [[package]]
