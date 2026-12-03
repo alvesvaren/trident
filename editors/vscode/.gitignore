@@ -5,3 +5,7 @@ wasm/
 
 # Copied from web/public by the build
 media/FiraCode-VF.woff2
+media/FiraCode-OFL.txt
+
+# Copied from the repository root by the build, for vsce
+LICENSE

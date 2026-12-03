@@ -4,8 +4,19 @@
   "description": "Trident diagrams: a live preview, diagrams in Markdown, highlighting, plus diagnostics, completion, hover, rename and formatting from the bundled language server.",
   "version": "0.1.0",
   "publisher": "alvesvaren",
-  "license": "UNLICENSED",
-  "private": true,
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#171717",
+    "theme": "dark"
+  },
+  "keywords": [
+    "trident",
+    "diagram",
+    "uml",
+    "class diagram",
+    "er diagram"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/alvesvaren/trident",
@@ -16,9 +27,15 @@
   },
   "categories": [
     "Programming Languages",
-    "Formatters"
+    "Formatters",
+    "Visualization"
   ],
   "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
   "contributes": {
     "languages": [
       {
@@ -30,7 +47,11 @@
         "extensions": [
           ".trd"
         ],
-        "configuration": "./language-configuration.json"
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./media/trd-file.svg",
+          "dark": "./media/trd-file.svg"
+        }
       }
     ],
     "grammars": [
@@ -46,6 +67,7 @@
         "trident.server.path": {
           "type": "string",
           "default": "",
+          "scope": "machine",
           "markdownDescription": "A `trd` binary to run the language server with (`trd lsp`) instead of the one bundled with the extension, for example a build of your own. Leave empty to use the bundled server."
         }
       }
@@ -116,19 +138,20 @@
   },
   "scripts": {
     "wasm": "wasm-pack build ../../crates/lsp --target nodejs --release --out-dir ../../editors/vscode/wasm --out-name trident",
-    "build": "pnpm wasm && cp ../../web/public/FiraCode-VF.woff2 media/ && tsc --noEmit && esbuild src/extension.ts src/server.ts --bundle --platform=node --format=cjs --external:vscode --minify --outdir=dist && cp wasm/trident_bg.wasm dist/",
-    "package": "pnpm build && vsce package --no-dependencies --skip-license --out trident.vsix"
+    "build": "pnpm wasm && cp ../../web/public/FiraCode-VF.woff2 ../../web/public/FiraCode-OFL.txt media/ && cp ../../LICENSE . && tsc --noEmit && esbuild src/extension.ts src/server.ts --bundle --platform=node --format=cjs --external:vscode --minify --outdir=dist && cp wasm/trident_bg.wasm dist/",
+    "package": "pnpm build && vsce package --no-dependencies --out trident.vsix"
   },
   "dependencies": {
     "vscode-languageclient": "^11.0.1"
   },
   "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
     "@types/node": "^24.0.0",
     "@types/vscode": "~1.91.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
-    "typescript": "~5.9.3",
-    "@types/markdown-it": "^14.1.2"
+    "ovsx": "^1.4.0",
+    "typescript": "~5.9.3"
   },
   "activationEvents": [
     "onLanguage:markdown"

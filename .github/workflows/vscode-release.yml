@@ -1,0 +1,61 @@
+name: Release VS Code extension
+
+# Push a tag `vscode-v<version>` that matches `version` in editors/vscode/package.json. The
+# extension is published to the Visual Studio Marketplace with the VSCE_PAT secret and to Open VSX
+# with the OVSX_PAT secret; a registry whose secret is missing is skipped. The .vsix is attached
+# to a GitHub release either way.
+on:
+  push:
+    tags: ["vscode-v*"]
+
+env:
+  WASM_PACK_VERSION: 0.13.1
+  PNPM_VERSION: 12.22.0
+  NODE_VERSION: 24
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: editors/vscode
+    env:
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@${{ env.WASM_PACK_VERSION }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: editors/vscode/pnpm-lock.yaml
+      - name: The tag matches the extension's version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          test "${GITHUB_REF_NAME}" = "vscode-v${version}" || { echo "Tag ${GITHUB_REF_NAME} does not match version ${version}"; exit 1; }
+      - name: Package
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm package
+      - name: Publish to the Visual Studio Marketplace
+        if: env.VSCE_PAT != ''
+        run: pnpm exec vsce publish --packagePath trident.vsix
+      - name: Publish to Open VSX
+        if: env.OVSX_PAT != ''
+        run: pnpm exec ovsx publish trident.vsix
+      - name: Attach the .vsix to a GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" trident.vsix --title "VS Code extension ${GITHUB_REF_NAME#vscode-v}" --generate-notes

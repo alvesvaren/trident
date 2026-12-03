@@ -1,0 +1,29 @@
+%% The diagram shown in the extension's README. Render it with
+%% trd render example.trd -t light -b
+group Shop {
+    class Order {
+        + id: string
+        + placedAt: Date
+        ---
+        + total(): number
+    }
+    class LineItem {
+        + quantity: number
+    }
+    interface Payable {
+        + pay(): Receipt
+    }
+}
+class Customer {
+    + email: string
+}
+enum Status {
+    Pending
+    Paid
+    Shipped
+}
+
+Customer --> Order : places
+Order *-- LineItem
+Order ..|> Payable
+Order --> Status
