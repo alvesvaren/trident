@@ -146,7 +146,7 @@ The Zed and Neovim setups start `trd lsp` for `.trd` files, so `trd` must be ins
   vim.lsp.enable("trident")
   ```
 
-Highlighting comes from a TextMate grammar in VS Code and a Tree-sitter grammar (`editors/tree-sitter-trident`) in Zed, until the server's semantic tokens take over where the editor supports them. Zed fetches the grammar from GitHub at the commit named by `rev` in `editors/zed/extension.toml`, so after changing `grammar.js`, run `tree-sitter generate`, commit, and move `rev` to that commit.
+Highlighting comes from a TextMate grammar in VS Code and a Tree-sitter grammar (`editors/tree-sitter-trident`) in Zed, until the server's semantic tokens take over where the editor supports them. Both grammars take their node kinds, modifiers and arrows from `crates/core/src/diagrams/class/vocab.rs`: `cargo test` rewrites those lists when they are out of date and fails, so add a word to `vocab.rs` and run the tests. Zed fetches the grammar from GitHub at the commit named by `rev` in `editors/zed/extension.toml`, so after changing `grammar.js`, run `tree-sitter generate`, commit, and move `rev` to that commit.
 
 ## Developing
 

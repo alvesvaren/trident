@@ -58,16 +58,16 @@ enum ts_symbol_identifiers {
   sym_member_text = 28,
   anon_sym_group = 29,
   anon_sym_COLON = 30,
-  anon_sym_LT_PIPE_DASH_DASH = 31,
-  anon_sym_DASH_DASH_PIPE_GT = 32,
-  anon_sym_LT_PIPE_DOT_DOT = 33,
-  anon_sym_DOT_DOT_PIPE_GT = 34,
-  anon_sym_LT_DASH_DASH = 35,
-  anon_sym_DASH_DASH_GT = 36,
-  anon_sym_LT_DOT_DOT = 37,
-  anon_sym_DOT_DOT_GT = 38,
-  anon_sym_LPAREN_DASH_DASH = 39,
-  anon_sym_DASH_DASH_RPAREN = 40,
+  anon_sym_DASH_DASH_PIPE_GT = 31,
+  anon_sym_LT_PIPE_DASH_DASH = 32,
+  anon_sym_DOT_DOT_PIPE_GT = 33,
+  anon_sym_LT_PIPE_DOT_DOT = 34,
+  anon_sym_DASH_DASH_GT = 35,
+  anon_sym_LT_DASH_DASH = 36,
+  anon_sym_DASH_DASH_RPAREN = 37,
+  anon_sym_LPAREN_DASH_DASH = 38,
+  anon_sym_DOT_DOT_GT = 39,
+  anon_sym_LT_DOT_DOT = 40,
   anon_sym_STAR_DASH_DASH = 41,
   anon_sym_DASH_DASH_STAR = 42,
   anon_sym_o_DASH_DASH = 43,
@@ -134,16 +134,16 @@ static const char * const ts_symbol_names[] = {
   [sym_member_text] = "member_text",
   [anon_sym_group] = "group",
   [anon_sym_COLON] = ":",
-  [anon_sym_LT_PIPE_DASH_DASH] = "<|--",
   [anon_sym_DASH_DASH_PIPE_GT] = "--|>",
-  [anon_sym_LT_PIPE_DOT_DOT] = "<|..",
+  [anon_sym_LT_PIPE_DASH_DASH] = "<|--",
   [anon_sym_DOT_DOT_PIPE_GT] = "..|>",
-  [anon_sym_LT_DASH_DASH] = "<--",
+  [anon_sym_LT_PIPE_DOT_DOT] = "<|..",
   [anon_sym_DASH_DASH_GT] = "-->",
-  [anon_sym_LT_DOT_DOT] = "<..",
-  [anon_sym_DOT_DOT_GT] = "..>",
-  [anon_sym_LPAREN_DASH_DASH] = "(--",
+  [anon_sym_LT_DASH_DASH] = "<--",
   [anon_sym_DASH_DASH_RPAREN] = "--)",
+  [anon_sym_LPAREN_DASH_DASH] = "(--",
+  [anon_sym_DOT_DOT_GT] = "..>",
+  [anon_sym_LT_DOT_DOT] = "<..",
   [anon_sym_STAR_DASH_DASH] = "*--",
   [anon_sym_DASH_DASH_STAR] = "--*",
   [anon_sym_o_DASH_DASH] = "o--",
@@ -210,16 +210,16 @@ static const TSSymbol ts_symbol_map[] = {
   [sym_member_text] = sym_member_text,
   [anon_sym_group] = anon_sym_group,
   [anon_sym_COLON] = anon_sym_COLON,
-  [anon_sym_LT_PIPE_DASH_DASH] = anon_sym_LT_PIPE_DASH_DASH,
   [anon_sym_DASH_DASH_PIPE_GT] = anon_sym_DASH_DASH_PIPE_GT,
-  [anon_sym_LT_PIPE_DOT_DOT] = anon_sym_LT_PIPE_DOT_DOT,
+  [anon_sym_LT_PIPE_DASH_DASH] = anon_sym_LT_PIPE_DASH_DASH,
   [anon_sym_DOT_DOT_PIPE_GT] = anon_sym_DOT_DOT_PIPE_GT,
-  [anon_sym_LT_DASH_DASH] = anon_sym_LT_DASH_DASH,
+  [anon_sym_LT_PIPE_DOT_DOT] = anon_sym_LT_PIPE_DOT_DOT,
   [anon_sym_DASH_DASH_GT] = anon_sym_DASH_DASH_GT,
-  [anon_sym_LT_DOT_DOT] = anon_sym_LT_DOT_DOT,
-  [anon_sym_DOT_DOT_GT] = anon_sym_DOT_DOT_GT,
-  [anon_sym_LPAREN_DASH_DASH] = anon_sym_LPAREN_DASH_DASH,
+  [anon_sym_LT_DASH_DASH] = anon_sym_LT_DASH_DASH,
   [anon_sym_DASH_DASH_RPAREN] = anon_sym_DASH_DASH_RPAREN,
+  [anon_sym_LPAREN_DASH_DASH] = anon_sym_LPAREN_DASH_DASH,
+  [anon_sym_DOT_DOT_GT] = anon_sym_DOT_DOT_GT,
+  [anon_sym_LT_DOT_DOT] = anon_sym_LT_DOT_DOT,
   [anon_sym_STAR_DASH_DASH] = anon_sym_STAR_DASH_DASH,
   [anon_sym_DASH_DASH_STAR] = anon_sym_DASH_DASH_STAR,
   [anon_sym_o_DASH_DASH] = anon_sym_o_DASH_DASH,
@@ -379,15 +379,11 @@ static const TSSymbolMetadata ts_symbol_metadata[] = {
     .visible = true,
     .named = false,
   },
-  [anon_sym_LT_PIPE_DASH_DASH] = {
-    .visible = true,
-    .named = false,
-  },
   [anon_sym_DASH_DASH_PIPE_GT] = {
     .visible = true,
     .named = false,
   },
-  [anon_sym_LT_PIPE_DOT_DOT] = {
+  [anon_sym_LT_PIPE_DASH_DASH] = {
     .visible = true,
     .named = false,
   },
@@ -395,7 +391,7 @@ static const TSSymbolMetadata ts_symbol_metadata[] = {
     .visible = true,
     .named = false,
   },
-  [anon_sym_LT_DASH_DASH] = {
+  [anon_sym_LT_PIPE_DOT_DOT] = {
     .visible = true,
     .named = false,
   },
@@ -403,11 +399,11 @@ static const TSSymbolMetadata ts_symbol_metadata[] = {
     .visible = true,
     .named = false,
   },
-  [anon_sym_LT_DOT_DOT] = {
+  [anon_sym_LT_DASH_DASH] = {
     .visible = true,
     .named = false,
   },
-  [anon_sym_DOT_DOT_GT] = {
+  [anon_sym_DASH_DASH_RPAREN] = {
     .visible = true,
     .named = false,
   },
@@ -415,7 +411,11 @@ static const TSSymbolMetadata ts_symbol_metadata[] = {
     .visible = true,
     .named = false,
   },
-  [anon_sym_DASH_DASH_RPAREN] = {
+  [anon_sym_DOT_DOT_GT] = {
+    .visible = true,
+    .named = false,
+  },
+  [anon_sym_LT_DOT_DOT] = {
     .visible = true,
     .named = false,
   },
@@ -898,18 +898,18 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == '%') ADVANCE(122);
       END_STATE();
     case 9:
-      if (lookahead == ')') ADVANCE(207);
+      if (lookahead == ')') ADVANCE(204);
       if (lookahead == '*') ADVANCE(209);
       if (lookahead == '-') ADVANCE(179);
-      if (lookahead == '>') ADVANCE(203);
+      if (lookahead == '>') ADVANCE(202);
       if (lookahead == 'o') ADVANCE(211);
       if (lookahead == '|') ADVANCE(26);
       END_STATE();
     case 10:
-      if (lookahead == ')') ADVANCE(207);
+      if (lookahead == ')') ADVANCE(204);
       if (lookahead == '*') ADVANCE(209);
       if (lookahead == '-') ADVANCE(212);
-      if (lookahead == '>') ADVANCE(203);
+      if (lookahead == '>') ADVANCE(202);
       if (lookahead == 'o') ADVANCE(211);
       if (lookahead == '|') ADVANCE(26);
       END_STATE();
@@ -920,13 +920,13 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == '-') ADVANCE(179);
       END_STATE();
     case 13:
-      if (lookahead == '-') ADVANCE(202);
+      if (lookahead == '-') ADVANCE(203);
       END_STATE();
     case 14:
-      if (lookahead == '-') ADVANCE(198);
+      if (lookahead == '-') ADVANCE(199);
       END_STATE();
     case 15:
-      if (lookahead == '-') ADVANCE(206);
+      if (lookahead == '-') ADVANCE(205);
       END_STATE();
     case 16:
       if (lookahead == '-') ADVANCE(210);
@@ -955,19 +955,19 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == '.') ADVANCE(24);
       END_STATE();
     case 23:
-      if (lookahead == '.') ADVANCE(204);
+      if (lookahead == '.') ADVANCE(207);
       END_STATE();
     case 24:
-      if (lookahead == '.') ADVANCE(200);
+      if (lookahead == '.') ADVANCE(201);
       END_STATE();
     case 25:
       if (lookahead == '.') ADVANCE(214);
       END_STATE();
     case 26:
-      if (lookahead == '>') ADVANCE(199);
+      if (lookahead == '>') ADVANCE(198);
       END_STATE();
     case 27:
-      if (lookahead == '>') ADVANCE(201);
+      if (lookahead == '>') ADVANCE(200);
       END_STATE();
     case 28:
       if (lookahead == '_') ADVANCE(222);
@@ -1710,7 +1710,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       END_STATE();
     case 185:
       ACCEPT_TOKEN(sym_member_text);
-      if (lookahead == '-') ADVANCE(202);
+      if (lookahead == '-') ADVANCE(203);
       if (lookahead != 0 &&
           lookahead != '\n' &&
           lookahead != '%' &&
@@ -1719,7 +1719,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       END_STATE();
     case 186:
       ACCEPT_TOKEN(sym_member_text);
-      if (lookahead == '-') ADVANCE(198);
+      if (lookahead == '-') ADVANCE(199);
       if (lookahead != 0 &&
           lookahead != '\n' &&
           lookahead != '%' &&
@@ -1766,7 +1766,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       END_STATE();
     case 191:
       ACCEPT_TOKEN(sym_member_text);
-      if (lookahead == '.') ADVANCE(204);
+      if (lookahead == '.') ADVANCE(207);
       if (lookahead != 0 &&
           lookahead != '\n' &&
           lookahead != '%' &&
@@ -1775,7 +1775,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       END_STATE();
     case 192:
       ACCEPT_TOKEN(sym_member_text);
-      if (lookahead == '.') ADVANCE(200);
+      if (lookahead == '.') ADVANCE(201);
       if (lookahead != 0 &&
           lookahead != '\n' &&
           lookahead != '%' &&
@@ -1784,7 +1784,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       END_STATE();
     case 193:
       ACCEPT_TOKEN(sym_member_text);
-      if (lookahead == '>') ADVANCE(201);
+      if (lookahead == '>') ADVANCE(200);
       if (lookahead != 0 &&
           lookahead != '\n' &&
           lookahead != '%' &&
@@ -1820,34 +1820,34 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       ACCEPT_TOKEN(anon_sym_COLON);
       END_STATE();
     case 198:
-      ACCEPT_TOKEN(anon_sym_LT_PIPE_DASH_DASH);
-      END_STATE();
-    case 199:
       ACCEPT_TOKEN(anon_sym_DASH_DASH_PIPE_GT);
       END_STATE();
-    case 200:
-      ACCEPT_TOKEN(anon_sym_LT_PIPE_DOT_DOT);
+    case 199:
+      ACCEPT_TOKEN(anon_sym_LT_PIPE_DASH_DASH);
       END_STATE();
-    case 201:
+    case 200:
       ACCEPT_TOKEN(anon_sym_DOT_DOT_PIPE_GT);
       END_STATE();
-    case 202:
-      ACCEPT_TOKEN(anon_sym_LT_DASH_DASH);
+    case 201:
+      ACCEPT_TOKEN(anon_sym_LT_PIPE_DOT_DOT);
       END_STATE();
-    case 203:
+    case 202:
       ACCEPT_TOKEN(anon_sym_DASH_DASH_GT);
       END_STATE();
+    case 203:
+      ACCEPT_TOKEN(anon_sym_LT_DASH_DASH);
+      END_STATE();
     case 204:
-      ACCEPT_TOKEN(anon_sym_LT_DOT_DOT);
+      ACCEPT_TOKEN(anon_sym_DASH_DASH_RPAREN);
       END_STATE();
     case 205:
-      ACCEPT_TOKEN(anon_sym_DOT_DOT_GT);
-      END_STATE();
-    case 206:
       ACCEPT_TOKEN(anon_sym_LPAREN_DASH_DASH);
       END_STATE();
+    case 206:
+      ACCEPT_TOKEN(anon_sym_DOT_DOT_GT);
+      END_STATE();
     case 207:
-      ACCEPT_TOKEN(anon_sym_DASH_DASH_RPAREN);
+      ACCEPT_TOKEN(anon_sym_LT_DOT_DOT);
       END_STATE();
     case 208:
       ACCEPT_TOKEN(anon_sym_STAR_DASH_DASH);
@@ -1866,12 +1866,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       END_STATE();
     case 213:
       ACCEPT_TOKEN(anon_sym_DOT_DOT);
-      if (lookahead == '>') ADVANCE(205);
+      if (lookahead == '>') ADVANCE(206);
       if (lookahead == '|') ADVANCE(193);
       END_STATE();
     case 214:
       ACCEPT_TOKEN(anon_sym_DOT_DOT);
-      if (lookahead == '>') ADVANCE(205);
+      if (lookahead == '>') ADVANCE(206);
       if (lookahead == '|') ADVANCE(27);
       END_STATE();
     case 215:
@@ -3946,15 +3946,15 @@ static const uint16_t ts_parse_table[LARGE_STATE_COUNT][SYMBOL_COUNT] = {
     [sym_member_text] = ACTIONS(1),
     [anon_sym_group] = ACTIONS(1),
     [anon_sym_COLON] = ACTIONS(1),
-    [anon_sym_LT_PIPE_DASH_DASH] = ACTIONS(1),
     [anon_sym_DASH_DASH_PIPE_GT] = ACTIONS(1),
-    [anon_sym_LT_PIPE_DOT_DOT] = ACTIONS(1),
+    [anon_sym_LT_PIPE_DASH_DASH] = ACTIONS(1),
     [anon_sym_DOT_DOT_PIPE_GT] = ACTIONS(1),
-    [anon_sym_LT_DASH_DASH] = ACTIONS(1),
+    [anon_sym_LT_PIPE_DOT_DOT] = ACTIONS(1),
     [anon_sym_DASH_DASH_GT] = ACTIONS(1),
-    [anon_sym_LT_DOT_DOT] = ACTIONS(1),
-    [anon_sym_DOT_DOT_GT] = ACTIONS(1),
+    [anon_sym_LT_DASH_DASH] = ACTIONS(1),
     [anon_sym_DASH_DASH_RPAREN] = ACTIONS(1),
+    [anon_sym_DOT_DOT_GT] = ACTIONS(1),
+    [anon_sym_LT_DOT_DOT] = ACTIONS(1),
     [anon_sym_STAR_DASH_DASH] = ACTIONS(1),
     [anon_sym_DASH_DASH_STAR] = ACTIONS(1),
     [anon_sym_DASH_DASHo] = ACTIONS(1),
@@ -5655,16 +5655,16 @@ static const uint16_t ts_small_parse_table[] = {
     STATE(87), 1,
       sym_arrow,
     ACTIONS(190), 15,
-      anon_sym_LT_PIPE_DASH_DASH,
       anon_sym_DASH_DASH_PIPE_GT,
-      anon_sym_LT_PIPE_DOT_DOT,
+      anon_sym_LT_PIPE_DASH_DASH,
       anon_sym_DOT_DOT_PIPE_GT,
-      anon_sym_LT_DASH_DASH,
+      anon_sym_LT_PIPE_DOT_DOT,
       anon_sym_DASH_DASH_GT,
-      anon_sym_LT_DOT_DOT,
-      anon_sym_DOT_DOT_GT,
-      anon_sym_LPAREN_DASH_DASH,
+      anon_sym_LT_DASH_DASH,
       anon_sym_DASH_DASH_RPAREN,
+      anon_sym_LPAREN_DASH_DASH,
+      anon_sym_DOT_DOT_GT,
+      anon_sym_LT_DOT_DOT,
       anon_sym_STAR_DASH_DASH,
       anon_sym_DASH_DASH_STAR,
       anon_sym_o_DASH_DASH,
@@ -5678,16 +5678,16 @@ static const uint16_t ts_small_parse_table[] = {
     STATE(85), 1,
       sym_arrow,
     ACTIONS(190), 15,
-      anon_sym_LT_PIPE_DASH_DASH,
       anon_sym_DASH_DASH_PIPE_GT,
-      anon_sym_LT_PIPE_DOT_DOT,
+      anon_sym_LT_PIPE_DASH_DASH,
       anon_sym_DOT_DOT_PIPE_GT,
-      anon_sym_LT_DASH_DASH,
+      anon_sym_LT_PIPE_DOT_DOT,
       anon_sym_DASH_DASH_GT,
-      anon_sym_LT_DOT_DOT,
-      anon_sym_DOT_DOT_GT,
-      anon_sym_LPAREN_DASH_DASH,
+      anon_sym_LT_DASH_DASH,
       anon_sym_DASH_DASH_RPAREN,
+      anon_sym_LPAREN_DASH_DASH,
+      anon_sym_DOT_DOT_GT,
+      anon_sym_LT_DOT_DOT,
       anon_sym_STAR_DASH_DASH,
       anon_sym_DASH_DASH_STAR,
       anon_sym_o_DASH_DASH,

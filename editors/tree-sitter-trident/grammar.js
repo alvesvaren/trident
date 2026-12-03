@@ -9,10 +9,11 @@
 /// <reference types="tree-sitter-cli/dsl" />
 // @ts-check
 
+// These lists come from crates/core/src/diagrams/class/vocab.rs. `cargo test` rewrites them, so
+// change vocab.rs rather than editing them here. Arrows are longest first.
 const KINDS = ["class", "interface", "enum", "struct", "record", "trait", "object", "node", "rectangle", "circle", "diamond", "triangle"];
 const MODIFIERS = ["abstract", "static", "sealed", "final", "weak", "identifying"];
-// Longest first, so that `--|>` is never read as `--` and something else.
-const ARROWS = ["<|--", "--|>", "<|..", "..|>", "<--", "-->", "<..", "..>", "(--", "--)", "*--", "--*", "o--", "--o", "---", ".."];
+const ARROWS = ["--|>", "<|--", "..|>", "<|..", "-->", "<--", "--)", "(--", "..>", "<..", "*--", "--*", "o--", "--o", "---", ".."];
 
 module.exports = grammar({
   name: "trident",

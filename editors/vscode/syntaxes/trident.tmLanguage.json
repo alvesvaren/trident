@@ -34,8 +34,8 @@
       }
     },
     {
-      "comment": "Relation: `From --> To : label`",
-      "match": "([*_~\\\\]*[A-Za-z0-9_][A-Za-z0-9_*~\\\\]*)\\s*(<\\|--|--\\|>|<\\|\\.\\.|\\.\\.\\|>|<--|-->|<\\.\\.|\\.\\.>|\\(--|--\\)|\\*--|--\\*|o--|--o|---|\\.\\.)\\s*([*_~\\\\]*[A-Za-z0-9_][A-Za-z0-9_*~\\\\]*)(?:\\s*(:)\\s*([^%\\n]*?))?(?=\\s*(?:%%|$))",
+      "comment": "Relation: `From --> To : label`. The arrows come from vocab.rs and `cargo test` rewrites this match.",
+      "match": "([*_~\\\\]*[A-Za-z0-9_][A-Za-z0-9_*~\\\\]*)\\s*(--\\|>|<\\|--|\\.\\.\\|>|<\\|\\.\\.|-->|<--|--\\)|\\(--|\\.\\.>|<\\.\\.|\\*--|--\\*|o--|--o|---|\\.\\.)\\s*([*_~\\\\]*[A-Za-z0-9_][A-Za-z0-9_*~\\\\]*)(?:\\s*(:)\\s*([^%\\n]*?))?(?=\\s*(?:%%|$))",
       "captures": {
         "1": {
           "name": "entity.name.type.trident"
@@ -55,7 +55,7 @@
       }
     },
     {
-      "comment": "Declaration: `abstract class Name \"Label\"`",
+      "comment": "Declaration: `abstract class Name \"Label\"`. The words come from vocab.rs and `cargo test` rewrites this match.",
       "match": "\\b((?:(?:abstract|static|sealed|final|weak|identifying)\\s+)*)(class|interface|enum|struct|record|trait|object|node|rectangle|circle|diamond|triangle)\\s+([*_~\\\\]*[A-Za-z0-9_][A-Za-z0-9_*~\\\\]*)",
       "captures": {
         "1": {
