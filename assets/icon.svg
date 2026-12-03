@@ -3,13 +3,15 @@
        place needs (see assets/README.md). The file icon is this without the element with
        id="background", so keep that element on one line. -->
   <rect id="background" width="256" height="256" rx="56" fill="#171717"/>
-  <g id="mark" fill="#f97316" stroke="#f97316" stroke-linejoin="round">
-    <!-- A node with three arrows leaving it. -->
-    <rect x="96" y="182" width="64" height="42" rx="10" stroke="none"/>
-    <path d="M128 182 V74" fill="none" stroke-width="18"/>
-    <path d="M72 88 V114 Q72 144 102 144 H154 Q184 144 184 114 V88" fill="none" stroke-width="18"/>
-    <path d="M128 38 L108 76 H148 Z" stroke-width="6"/>
-    <path d="M72 52 L52 90 H92 Z" stroke-width="6"/>
-    <path d="M184 52 L164 90 H204 Z" stroke-width="6"/>
+  <g id="mark" fill="#14b8a6" stroke="#14b8a6" stroke-linejoin="round">
+    <!-- Three arrows leaving a node: the trident leans 45 degrees, the node stays level. -->
+    <g transform="translate(70 192) rotate(45) translate(-128 -203)">
+      <path d="M128 203 V74" fill="none" stroke-width="18"/>
+      <path d="M72 88 V114 Q72 144 102 144 H154 Q184 144 184 114 V88" fill="none" stroke-width="18"/>
+      <path d="M128 38 L108 76 H148 Z" stroke-width="6"/>
+      <path d="M72 52 L52 90 H92 Z" stroke-width="6"/>
+      <path d="M184 52 L164 90 H204 Z" stroke-width="6"/>
+    </g>
+    <rect x="38" y="171" width="64" height="42" rx="10" stroke="none"/>
   </g>
 </svg>

@@ -18,7 +18,7 @@ fn root() -> PathBuf {
 fn mark_only(svg: &str) -> String {
     let kept: Vec<&str> = svg.lines().filter(|line| !line.trim_start().starts_with(BACKGROUND_PREFIX)).collect();
     assert!(kept.len() < svg.lines().count(), "assets/icon.svg has no line starting with {BACKGROUND_PREFIX}");
-    with_size(&(kept.join("\n") + "\n"), "viewBox=\"30 34 196 196\" width=\"196\" height=\"196\"")
+    with_size(&(kept.join("\n") + "\n"), "viewBox=\"30 30 196 196\" width=\"196\" height=\"196\"")
 }
 
 /// The icon with square corners, for platforms that round icons themselves.
