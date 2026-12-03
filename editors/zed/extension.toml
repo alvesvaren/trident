@@ -9,7 +9,7 @@ repository = "https://github.com/alvesvaren/trident"
 [grammars.trident]
 repository = "https://github.com/alvesvaren/trident"
 # A commit that contains `path`. Move it forward after changing the grammar.
-rev = "fbcf0dd306b19b9ba5810472fe9f517c05f270f0"
+rev = "67afd6d15a3b5284c17e85a7c57cc1974c75e2fc"
 path = "editors/tree-sitter-trident"
 
 [language_servers.trd]
