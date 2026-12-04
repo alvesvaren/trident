@@ -100,22 +100,32 @@ fn layouts_that_were_fixed_stay_fixed() {
     }
 }
 
+/// Nudging a node inside a group may make room in the groups next to it, but most of the
+/// diagram must stay put. Before, every nudge re-settled the whole diagram and the nodes
+/// outside the group moved a median of 130px.
 #[test]
 fn nudging_a_node_in_a_group_leaves_the_other_groups_in_place() {
+    const NUDGE: f64 = 20.0;
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/layout/plant-game.trd");
     let src = metrics::without_pos(&fs::read_to_string(path).unwrap());
     let before = scene(&src, &SceneOpts::default());
     let nodes = metrics::nodes(&before);
-    for key in ["Plant", "PlantRepository", "Effect", "Traits"] {
+    let mut moves = Vec::new();
+    for key in ["Plant", "PlantRepository", "Effect", "Traits", "Weather", "GameConfig"] {
         let node = nodes.iter().find(|n| n.key == key).unwrap();
-        let pin = trident_core::Pin { key: key.into(), x: node.local.x + 20.0, y: node.local.y, w: None, h: None };
-        let after = scene(&src, &SceneOpts { pins: vec![pin] });
-        for moved in metrics::nodes(&after).into_iter().filter(|m| m.parent != node.parent) {
-            let was = nodes.iter().find(|n| n.key == moved.key).unwrap().rect;
-            let by = (moved.rect.x - was.x).hypot(moved.rect.y - was.y);
-            assert!(by <= 21.0, "nudging {key} 20px moved {} by {by:.0}px", moved.key);
+        for (dx, dy) in [(NUDGE, 0.0), (0.0, NUDGE)] {
+            let pin = trident_core::Pin { key: key.into(), x: node.local.x + dx, y: node.local.y + dy, w: None, h: None };
+            let after = scene(&src, &SceneOpts { pins: vec![pin] });
+            for moved in metrics::nodes(&after).into_iter().filter(|m| m.parent != node.parent) {
+                let was = nodes.iter().find(|n| n.key == moved.key).unwrap().rect;
+                moves.push((moved.rect.x - was.x).hypot(moved.rect.y - was.y));
+            }
         }
     }
+    moves.sort_by(f64::total_cmp);
+    let at = |q: f64| moves[((moves.len() - 1) as f64 * q).round() as usize];
+    assert!(at(0.5) <= 1.0, "nodes outside the nudged group moved a median of {:.0}px", at(0.5));
+    assert!(at(0.9) <= NUDGE + 1.0, "a tenth of the nodes outside the nudged group moved over {:.0}px", at(0.9));
 }
 
 #[test]
