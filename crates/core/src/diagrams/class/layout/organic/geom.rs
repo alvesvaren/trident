@@ -2,6 +2,8 @@
 
 use std::ops::{Add, Mul, Sub};
 
+use crate::math;
+
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct V2 {
     pub x: f64,
@@ -14,15 +16,15 @@ impl V2 {
     }
 
     pub fn len(self) -> f64 {
-        self.x.hypot(self.y)
+        math::hypot(self.x, self.y)
     }
 
     pub fn from_angle(angle: f64) -> Self {
-        Self::new(angle.cos(), angle.sin())
+        Self::new(math::cos(angle), math::sin(angle))
     }
 
     pub fn angle(self) -> f64 {
-        self.y.atan2(self.x)
+        math::atan2(self.y, self.x)
     }
 }
 

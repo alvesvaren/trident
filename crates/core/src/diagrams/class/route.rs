@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use crate::geometry::{Pt, Rect, outline_boundary};
+use crate::math;
 use crate::scene::{EdgeLabel, EdgePath, Head, Outline};
 use crate::syntax::markup::{parse_inline, plain_text, runs};
 
@@ -108,7 +109,7 @@ fn pair_key(edge: &Edge) -> (usize, usize) {
 }
 
 fn unit_normal(a: Pt, b: Pt) -> Pt {
-    let len = (b.x - a.x).hypot(b.y - a.y);
+    let len = math::hypot(b.x - a.x, b.y - a.y);
     let len = if len == 0.0 { 1.0 } else { len };
     Pt::new(-(b.y - a.y) / len, (b.x - a.x) / len)
 }
@@ -135,7 +136,7 @@ fn connection_points(from: Placement, to: Placement, start_offset: f64, end_offs
     }
 
     let (dx, dy) = (end.x - start.x, end.y - start.y);
-    let len = dx.hypot(dy);
+    let len = math::hypot(dx, dy);
     if len > 0.0 {
         let dir = Pt::new(dx / len, dy / len);
         start = offset(start, dir, start_offset);
@@ -220,7 +221,8 @@ fn snap_to_corner(point: Pt, target: Pt, rect: Rect) -> Pt {
 }
 
 fn dist_sq(a: Pt, b: Pt) -> f64 {
-    (a.x - b.x).powi(2) + (a.y - b.y).powi(2)
+    let (dx, dy) = (a.x - b.x, a.y - b.y);
+    dx * dx + dy * dy
 }
 
 /// A number with at most two decimals and no trailing zeros.
@@ -303,7 +305,7 @@ mod tests {
     fn distance_to_segment(p: Pt, a: Pt, b: Pt) -> f64 {
         let (abx, aby) = (b.x - a.x, b.y - a.y);
         let t = (((p.x - a.x) * abx + (p.y - a.y) * aby) / (abx * abx + aby * aby)).clamp(0.0, 1.0);
-        (p.x - (a.x + t * abx)).hypot(p.y - (a.y + t * aby))
+        math::hypot(p.x - (a.x + t * abx), p.y - (a.y + t * aby))
     }
 
     fn distance_to_polygon(p: Pt, poly: &[Pt]) -> f64 {
@@ -319,7 +321,7 @@ mod tests {
             }
             Outline::Ellipse => {
                 let c = r.center();
-                let k = ((p.x - c.x) / (r.w / 2.0)).hypot((p.y - c.y) / (r.h / 2.0));
+                let k = math::hypot((p.x - c.x) / (r.w / 2.0), (p.y - c.y) / (r.h / 2.0));
                 (k - 1.0).abs() * r.w.min(r.h) / 2.0
             }
             Outline::Diamond => distance_to_polygon(p, &diamond_corners(r)),

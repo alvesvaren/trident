@@ -3,6 +3,7 @@
 pub mod api;
 pub mod diagrams;
 pub mod geometry;
+mod math;
 pub mod scene;
 pub mod syntax;
 
