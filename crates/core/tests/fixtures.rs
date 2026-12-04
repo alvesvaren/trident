@@ -328,7 +328,7 @@ fn edits_produce_their_facts() {
 #[test]
 fn layouts_never_overlap_nodes() {
     let mut problems = Vec::new();
-    for dir in ["diagrams", "scale"] {
+    for dir in ["diagrams", "layout", "scale"] {
         for path in files(dir, "trd") {
             let s = scene(&fs::read_to_string(&path).unwrap(), &SceneOpts::default());
             let nodes: Vec<&Item> = s.items.iter().filter(|i| i.role == Role::Node && !i.locked).collect();

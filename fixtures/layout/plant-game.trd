@@ -1,0 +1,354 @@
+%% MVP: gro frö (väderstyrt) → sköt om → växer med riktigt väder → sälj
+%% Alla plantor står ute i Göteborg. Utrustning ändrar plantans lokala förhållanden.
+
+group Config {
+    record GameConfig {
+        families: Map<string, PlantFamily>
+        packs: Map<string, SeedPack>
+        // @ConfigurationProperties("game")
+    }
+
+    record SeedPack {
+        name: string
+        price: int
+        families: List<string>
+    }
+
+    record PlantFamily {
+        name: string
+        bodyPlan: string
+        weight: double
+        baseValue: int
+        genes: Map<Gene, Range>
+        appearance: Map<string, AppearanceSpec>
+        ---
+        rangeFor(Gene): Range
+        generate(RandomGenerator): Genome
+        typicalTraits(): Traits
+    }
+
+    record Range {
+        min: double
+        max: double
+        ---
+        roll(RandomGenerator): double
+        mid(): double
+    }
+
+    record AppearanceSpec {
+        min: Double
+        max: Double
+        options: Map<string, double>
+        ---
+        // antingen min/max eller options
+    }
+
+    GameConfig *-- SeedPack
+    GameConfig *-- PlantFamily
+    SeedPack ..> PlantFamily : families
+    PlantFamily *-- Range
+    PlantFamily *-- AppearanceSpec
+}
+
+group Genetics {
+    enum Gene {
+        OPTIMAL_TEMP
+        TEMP_TOLERANCE
+        THIRST
+        LIGHT_NEED
+        HEIGHT
+        ---
+        defaultRange(): Range
+        // bara gener som simuleringen läser
+    }
+
+    record Genome {
+        core: Map<Gene, double>
+        appearance: Appearance
+        ---
+        get(Gene): double
+        express(): Traits
+    }
+
+    record Appearance {
+        numbers: Map<string, double>
+        choices: Map<string, string>
+        // läses bara av frontend
+    }
+
+    record Traits {
+        minTemp: double
+        optimalTemp: double
+        maxTemp: double
+        wiltingPoint: double
+        idealMoisture: double
+        lightNeed: double
+        height: double
+        ---
+        temperatureFactor(temp: double): double
+        waterFactor(moisture: double): double
+    }
+
+    Genome *-- Appearance
+    Genome ..> Gene
+    Genome ..> Traits : express
+}
+
+group Plants {
+    class Plant {
+        id: UUID
+        owner: AppUser
+        name: string
+        family: string
+        plantedAt: Instant
+        genome: Genome
+        state: PlantState
+        equipment: Set<Equipment>
+        version: long
+        ---
+        traits(): Traits
+        localConditions(Conditions): Conditions
+        apply(Collection<PlantDelta>): void
+        markSimulated(Instant): void
+        isDead(): boolean
+    }
+
+    record PlantState {
+        growth: double
+        reserves: double
+        soilMoisture: double
+        damage: Map<Damage, double>
+        lastSimulatedAt: Instant
+        ---
+        apply(Collection<PlantDelta>): PlantState
+        leafCapacity(): double
+        rootCapacity(): double
+        isDead(): boolean
+    }
+
+    record PlantDelta {
+        growth: double
+        reserves: double
+        soilMoisture: double
+        damage: Map<Damage, double>
+        ---
+        __NONE__: PlantDelta
+        plus(PlantDelta): PlantDelta
+    }
+
+    enum Damage {
+        ROOT_ROT
+        DROUGHT
+        SCORCH
+        FROST
+        WIND
+        ---
+        organ(): Organ
+        ratePerHour(PlantState, Traits, Conditions): double
+    }
+
+    enum Organ {
+        LEAVES
+        ROOTS
+    }
+
+    enum Symptom {
+        WILTING
+        ROOT_ROT
+        SCORCHED
+        FROSTBITTEN
+        DRY_LEAVES
+        BROKEN
+        STARVING
+        ---
+        __of(Plant, Conditions)__: Set<Symptom>
+    }
+
+    Plant *-- PlantState
+    Plant ..> PlantDelta
+    PlantState ..> PlantDelta
+    PlantState ..> Damage
+    Damage --> Organ
+    Symptom ..> Plant
+}
+
+group Environment {
+    record Conditions {
+        temperature: double
+        precipitation: double
+        light: double
+        wind: double
+        ---
+        __from(Weather)__: Conditions
+        withTemperature(double): Conditions
+        withPrecipitation(double): Conditions
+        withLight(double): Conditions
+        withWind(double): Conditions
+    }
+
+    interface ConditionModifier {
+        modify(Conditions): Conditions
+    }
+
+    enum Equipment {
+        WINDBREAK
+        MINI_GREENHOUSE
+        HEAT_LAMP
+        ---
+        price(): int
+        modify(Conditions): Conditions
+        // deklarationsordning = appliceringsordning
+    }
+
+    Equipment ..|> ConditionModifier
+    ConditionModifier ..> Conditions
+}
+
+group Simulation {
+    class SimulationTicker {
+        tick(): void
+        // @Scheduled var 60:e s, @Transactional
+    }
+
+    class PlantSimulator {
+        timeScale: double
+        ---
+        advance(Plant, Conditions, now: Instant): void
+        applyNow(Plant, Effect): void
+        effectsFor(StepContext): List<Effect>
+        // dt = min(now - lastSimulatedAt, MAX_STEP)
+    }
+
+    record StepContext {
+        traits: Traits
+        conditions: Conditions
+    }
+
+    interface Effect {
+        delta(before: PlantState, dt: Duration): PlantDelta
+        // alla räknar från samma state, deltan summeras
+    }
+
+    record RainEffect {
+        mmPerHour: double
+    }
+
+    record WaterEffect {
+        liters: double
+    }
+
+    record EvaporationEffect {
+        ratePerHour: double
+    }
+
+    record PhotosynthesisEffect {
+        context: StepContext
+        // energi → reserver, överskott → tillväxt
+    }
+
+    record DamageEffect {
+        context: StepContext
+        // Damage.values(): öka eller läk
+    }
+
+    SimulationTicker --> PlantSimulator
+    PlantSimulator ..> StepContext
+    PlantSimulator ..> Effect : creates
+    RainEffect ..|> Effect
+    WaterEffect ..|> Effect
+    EvaporationEffect ..|> Effect
+    PhotosynthesisEffect ..|> Effect
+    DamageEffect ..|> Effect
+}
+
+group Service {
+    class PackService {
+        openPack(user: AppUser, pack: string, RandomGenerator): Plant
+        - pickFamily(SeedPack, Conditions, RandomGenerator): PlantFamily
+        // vikt = weight × max(MIN, temperatureFactor(dygnsmedel))
+    }
+
+    class PlantService {
+        water(userId: UUID, plantId: UUID, liters: double): void
+        buyEquipment(userId: UUID, plantId: UUID, Equipment): void
+        sell(userId: UUID, plantId: UUID): int
+    }
+
+    class PlantValuator {
+        value(Plant): int
+        // baseValue × growth × leafCapacity
+    }
+
+    interface PlantRepository {
+        findAllAlive(): List<Plant>
+        findByIdAndOwnerId(UUID, UUID): Optional<Plant>
+    }
+
+    PlantService --> PlantRepository
+    PlantService --> PlantValuator
+    PackService --> PlantRepository
+}
+
+group WeatherData {
+    record Weather {
+        temperature: double
+        dailyMeanTemperature: double
+        precipitation: double
+        cloudCover: double
+        isDay: boolean
+        windGusts: double
+    }
+
+    interface WeatherProvider {
+        current(): Weather
+    }
+
+    class OpenMeteoWeatherProvider {
+        // cachar ~15 min, senast kända vid fel
+    }
+
+    class FixedWeatherProvider {
+        // tester + demo
+    }
+
+    class OpenMeteoClient
+
+    OpenMeteoWeatherProvider ..|> WeatherProvider
+    FixedWeatherProvider ..|> WeatherProvider
+    OpenMeteoWeatherProvider --> OpenMeteoClient
+    WeatherProvider ..> Weather
+}
+
+class AppUser {
+    id: UUID
+    username: string
+    passwordHash: string
+    coins: int
+}
+
+%% Mellan grupperna
+Plant --> AppUser : owner
+Plant *-- Genome
+Plant o-- Equipment
+Plant ..> Conditions : localConditions
+PlantFamily ..> Genome : generate
+PlantFamily ..> Gene
+PlantFamily ..> Traits : typicalTraits
+Damage ..> Traits
+Damage ..> Conditions
+Conditions ..> Weather : from
+
+SimulationTicker --> WeatherProvider
+SimulationTicker --> PlantRepository
+PlantSimulator ..> Plant
+StepContext --> Traits
+StepContext --> Conditions
+Effect ..> PlantDelta
+
+PackService --> GameConfig
+PackService --> WeatherProvider
+PackService ..> Plant : creates
+PlantService --> PlantSimulator
+PlantService ..> WaterEffect : creates
+PlantService --> AppUser : coins
+PlantValuator --> GameConfig

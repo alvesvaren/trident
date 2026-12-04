@@ -151,6 +151,15 @@
       "overlaps": 0,
       "p10Gap": 22.0
     },
+    "layout/plant-game.trd": {
+      "edges": 54,
+      "fill": 0.13,
+      "medianGap": 192.9,
+      "minGap": 33.5,
+      "nodes": 37,
+      "overlaps": 0,
+      "p10Gap": 37.0
+    },
     "scale/generated-150.trd": {
       "edges": 186,
       "fill": 0.16,
