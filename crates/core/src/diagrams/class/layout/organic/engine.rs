@@ -145,6 +145,21 @@ pub fn layout(input: &Input, params: &Params) -> Vec<V2> {
     engine.pos
 }
 
+/// Starting from `input.initial`, only push apart boxes that overlap and edges that are too
+/// short; everything else stays exactly where it is.
+pub fn separate(input: &Input, params: &Params) -> Vec<V2> {
+    let mut engine = Engine::new(input, params);
+    if let Some(initial) = input.initial {
+        for (v, &p) in initial.iter().enumerate().take(engine.n) {
+            if engine.is_free(v) {
+                engine.pos[v] = p;
+            }
+        }
+    }
+    engine.relax();
+    engine.pos
+}
+
 /// Settle positions starting from `input.initial` after child groups changed size: runs
 /// direction-aware stress majorization (preserving the existing relative arrangement),
 /// quick guarded untangling, packing of any disconnected components, and overlap relaxation.

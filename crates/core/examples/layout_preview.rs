@@ -2,7 +2,7 @@
 //!
 //! Usage: cargo run --release --example layout_preview -- [--unlock] [--runs N] [--pin KEY=X,Y] [--svg DIR] [FILE...]
 //!
-//! With no files, every fixture in `fixtures/{diagrams,scale}` is used. `--unlock` strips
+//! With no files, every fixture in `fixtures/{diagrams,layout,scale}` is used. `--unlock` strips
 //! every `@pos` first, like "Remove All Locks" in the editor. `--runs` repeats each layout and reports the fastest time. `--pin` holds one node at a position,
 //! like dragging it in the editor.
 
@@ -23,7 +23,7 @@ fn escape(s: &str) -> String {
 fn fixture_files() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
     let mut out = Vec::new();
-    for dir in ["diagrams", "scale"] {
+    for dir in ["diagrams", "layout", "scale"] {
         let mut files: Vec<PathBuf> = std::fs::read_dir(root.join(dir))
             .unwrap()
             .map(|e| e.unwrap().path())
