@@ -1,7 +1,7 @@
 {
   "name": "trident",
   "displayName": "Trident",
-  "description": "Trident diagrams: a live preview, diagrams in Markdown, highlighting, plus diagnostics, completion, hover, rename and formatting from `trd lsp`.",
+  "description": "Trident diagrams: a live preview, diagrams in Markdown, highlighting, plus diagnostics, completion, hover, rename and formatting from the bundled language server.",
   "version": "0.1.0",
   "publisher": "alvesvaren",
   "license": "UNLICENSED",
@@ -45,8 +45,8 @@
       "properties": {
         "trident.server.path": {
           "type": "string",
-          "default": "trd",
-          "markdownDescription": "The `trd` binary that runs the language server (`trd lsp`). Install it with `cargo install --path crates/cli` from the Trident repository."
+          "default": "",
+          "markdownDescription": "A `trd` binary to run the language server with (`trd lsp`) instead of the one bundled with the extension, for example a build of your own. Leave empty to use the bundled server."
         }
       }
     },
@@ -115,7 +115,8 @@
     ]
   },
   "scripts": {
-    "build": "cp ../../web/public/FiraCode-VF.woff2 media/ && tsc --noEmit && esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --minify --outfile=dist/extension.js",
+    "wasm": "wasm-pack build ../../crates/lsp --target nodejs --release --out-dir ../../editors/vscode/wasm --out-name trident",
+    "build": "pnpm wasm && cp ../../web/public/FiraCode-VF.woff2 media/ && tsc --noEmit && esbuild src/extension.ts src/server.ts --bundle --platform=node --format=cjs --external:vscode --minify --outdir=dist && cp wasm/trident_bg.wasm dist/",
     "package": "pnpm build && vsce package --no-dependencies --skip-license --out trident.vsix"
   },
   "dependencies": {

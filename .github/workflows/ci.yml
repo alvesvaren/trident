@@ -93,7 +93,13 @@ jobs:
         run: rustup target add wasm32-wasip2
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: editors/zed
+          workspaces: |
+            .
+            editors/zed
+      # The VS Code extension bundles the WASM build of crates/lsp.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@${{ env.WASM_PACK_VERSION }}
       - uses: pnpm/action-setup@v4
         with:
           version: ${{ env.PNPM_VERSION }}

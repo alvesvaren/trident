@@ -3,23 +3,28 @@
 
 use std::fmt::Write;
 
-use trident_core::Scene;
-use trident_core::geometry::Rect;
-use trident_core::scene::{Anchor, Border, EdgePath, Head, Item, Line, Outline, Role, Run, TextRole, Underline};
+mod theme;
 
-use crate::theme::Palette;
+pub use theme::{Palette, Theme, ToneColors};
+
+use crate::Scene;
+use crate::geometry::Rect;
+use crate::scene::{Anchor, Border, EdgePath, Head, Item, Line, Outline, Role, Run, TextRole, Underline};
 
 /// Room around the diagram, so borders and markers at the edge are not clipped.
 const SCENE_MARGIN: f64 = 40.0;
 const DOUBLE_BORDER_INSET: f64 = 4.0;
 const GROUP_LABEL_PAD: f64 = 6.0;
-/// The family the PNG renderer registers its embedded fonts under.
+/// The family the text is set in. The PNG renderer registers its embedded fonts under it.
 pub const FONT_FAMILY: &str = "Fira Code";
 
 pub struct SvgOpts<'a> {
     pub palette: &'a Palette,
     /// Fills the whole image with the canvas colour. Off leaves it transparent.
     pub background: bool,
+    /// Marks every movable node and group with what an editor needs to move it: `data-key`,
+    /// `data-parent`, its `@pos` as `data-x` and `data-y`, and `data-implicit`.
+    pub editable: bool,
 }
 
 /// The drawn area plus a margin. One SVG unit is one world pixel.
@@ -88,13 +93,13 @@ pub fn render(scene: &Scene, opts: &SvgOpts) -> String {
     }
     markers(&mut s, p);
     for (i, group) in scene.items.iter().filter(|i| i.role == Role::Group).enumerate() {
-        item(&mut s, group, p, &format!("group-label-{i}"));
+        item(&mut s, group, opts, &format!("group-label-{i}"));
     }
     for (i, e) in scene.edges.iter().enumerate() {
         edge(&mut s, e, opts, view, &format!("edge-label-{i}"));
     }
     for node in scene.items.iter().filter(|i| i.role == Role::Node) {
-        item(&mut s, node, p, "");
+        item(&mut s, node, opts, "");
     }
     s.push_str("</svg>\n");
     s
@@ -144,14 +149,25 @@ fn outline(s: &mut String, outline: Outline, w: f64, h: f64, inset: f64, fill: &
 }
 
 /// Draws a node or group. `mask_id` names the mask that cuts a group's label out of its border.
-fn item(s: &mut String, item: &Item, p: &Palette, mask_id: &str) {
+fn item(s: &mut String, item: &Item, opts: &SvgOpts, mask_id: &str) {
+    let p = opts.palette;
     let Rect { x, y, w, h } = item.rect;
     let colors = p.tone(item.tone);
     let is_group = item.role == Role::Group;
     let fill = if is_group { p.group_bg } else { p.node_bg };
     let label = item.lines.first().filter(|_| is_group);
 
-    let _ = writeln!(s, r#"<g transform="translate({x}, {y})">"#);
+    let _ = write!(s, r#"<g transform="translate({x}, {y})""#);
+    if opts.editable && item.caps.movable {
+        let _ = write!(s, r#" data-key="{}" data-x="{}" data-y="{}""#, escape(&item.key), item.local.x, item.local.y);
+        if let Some(parent) = &item.parent {
+            let _ = write!(s, r#" data-parent="{}""#, escape(parent));
+        }
+        if item.implicit {
+            s.push_str(r#" data-implicit="""#);
+        }
+    }
+    s.push_str(">\n");
     // The editor covers the border behind a group's label with the canvas colour. Here the fill
     // is drawn whole and a mask cuts the label out of the border only, so the label also sits
     // right on a transparent background or a parent group.

@@ -3,8 +3,7 @@
 
 use anyhow::{Context, Result, anyhow};
 use resvg::{tiny_skia, usvg};
-
-use crate::svg::FONT_FAMILY;
+use trident_core::svg::FONT_FAMILY;
 
 const FONTS: [&[u8]; 4] = [
     include_bytes!("../fonts/FiraCode-Regular.ttf"),

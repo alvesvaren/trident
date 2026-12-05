@@ -6,9 +6,9 @@ use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail};
 use clap::{Args, ValueEnum};
+use trident_core::svg::{self, SvgOpts};
 use trident_core::{SceneOpts, analyze, scene};
 
-use crate::svg::{self, SvgOpts};
 use crate::theme::Theme;
 use crate::{completions, files};
 
@@ -33,6 +33,9 @@ pub struct RenderArgs {
     /// Fills the background with the theme's canvas colour instead of leaving it transparent.
     #[arg(short, long)]
     background: bool,
+    /// Marks each node and group in an SVG with its key and `@pos`, so an editor can move it.
+    #[arg(long)]
+    editable: bool,
     /// Renders again whenever the input changes, until interrupted.
     #[arg(short, long)]
     watch: bool,
@@ -84,7 +87,10 @@ fn render(args: &RenderArgs, format: Format, output: &Path) -> Result<()> {
     let src = files::read(&args.input)?;
     files::report(&files::name(&args.input), &analyze(&src).diagnostics);
 
-    let svg = svg::render(&scene(&src, &SceneOpts::default()), &SvgOpts { palette: args.theme.palette(), background: args.background });
+    let svg = svg::render(
+        &scene(&src, &SceneOpts::default()),
+        &SvgOpts { palette: svg::Theme::from(args.theme).palette(), background: args.background, editable: args.editable },
+    );
     let bytes = match format {
         Format::Svg => svg.into_bytes(),
         Format::Png => crate::png::render(&svg, args.scale)?,

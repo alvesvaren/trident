@@ -20,6 +20,8 @@ body {
   max-width: 100%;
   height: auto;
   margin: 0 auto;
+  touch-action: none;
+  user-select: none;
 }
 
 #diagram.actual {
@@ -34,4 +36,13 @@ body {
   color: var(--vscode-errorForeground);
   font-family: var(--vscode-editor-font-family);
   white-space: pre-wrap;
+}
+
+#diagram g[data-key] {
+  cursor: grab;
+}
+
+#diagram.dragging,
+#diagram.dragging g[data-key] {
+  cursor: grabbing;
 }

@@ -81,6 +81,17 @@ fn background_is_transparent_unless_asked_for() {
 }
 
 #[test]
+fn editable_marks_items_with_their_key_and_pos() {
+    let src = "group G {\n    class A {\n        @pos: (10, 20)\n    }\n}\nA --> B\n";
+    let plain = String::from_utf8(trd(&["render", "-", "-f", "svg"], Some(src)).stdout).unwrap();
+    let editable = String::from_utf8(trd(&["render", "-", "-f", "svg", "--editable"], Some(src)).stdout).unwrap();
+    assert!(!plain.contains("data-key"));
+    assert!(editable.contains(r#"data-x="10" data-y="20" data-parent="#), "{editable}");
+    assert!(editable.contains(r#"data-key="G""#), "{editable}");
+    assert!(editable.contains(r#"data-implicit="""#), "B is implicit: {editable}");
+}
+
+#[test]
 fn diagnostics_go_to_stderr_and_the_rest_still_renders() {
     let result = trd(&["render", "-"], Some("clas Foo\nA --> B\n"));
     assert!(result.status.success());

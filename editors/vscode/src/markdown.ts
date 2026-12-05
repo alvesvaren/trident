@@ -1,7 +1,7 @@
 // Draws ```trd code blocks in VS Code's Markdown preview.
 
 import type MarkdownIt from "markdown-it";
-import { describe, renderSvgSync, type Theme } from "./render";
+import { describe, renderSvg, type Theme } from "./render";
 
 const LANGUAGES = new Set(["trd", "trident"]);
 const cache = new Map<string, string>();
@@ -11,7 +11,7 @@ function cached(source: string, theme: Theme): string {
   const key = `${theme}\n${source}`;
   let svg = cache.get(key);
   if (svg === undefined) {
-    svg = renderSvgSync(source, theme);
+    svg = renderSvg(source, theme);
     if (cache.size > 200) cache.clear();
     cache.set(key, svg);
   }
