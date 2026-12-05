@@ -54,8 +54,10 @@ pub fn edge_gaps(scene: &Scene) -> Vec<(&EdgePath, f64)> {
         .filter_map(|e| {
             let (a, b) = (by_key.get(e.from.as_str())?, by_key.get(e.to.as_str())?);
             let (p, q) = (centre(&a.rect), centre(&b.rect));
-            let len = (q.x - p.x).hypot(q.y - p.y);
-            let (ux, uy) = if len > 1e-9 { ((q.x - p.x) / len, (q.y - p.y) / len) } else { (1.0, 0.0) };
+            let (dx, dy) = (q.x - p.x, q.y - p.y);
+            // `hypot` would give a platform-dependent last bit, as in the layout itself.
+            let len = (dx * dx + dy * dy).sqrt();
+            let (ux, uy) = if len > 1e-9 { (dx / len, dy / len) } else { (1.0, 0.0) };
             Some((e, len - exit(&a.rect, ux, uy) - exit(&b.rect, ux, uy)))
         })
         .collect()

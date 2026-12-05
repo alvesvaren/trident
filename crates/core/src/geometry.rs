@@ -96,6 +96,7 @@ impl Rect {
     }
 }
 
+use crate::math;
 use crate::scene::Outline;
 
 /// Corners of an upward-pointing isosceles triangle filling `rect`, apex first.
@@ -155,8 +156,8 @@ pub fn ellipse_boundary(rect: Rect, toward: Pt) -> Pt {
     if d == Pt::default() {
         return c;
     }
-    let angle = d.y.atan2(d.x);
-    Pt::new(c.x + rect.w / 2.0 * angle.cos(), c.y + rect.h / 2.0 * angle.sin())
+    let angle = math::atan2(d.y, d.x);
+    Pt::new(c.x + rect.w / 2.0 * math::cos(angle), c.y + rect.h / 2.0 * math::sin(angle))
 }
 
 /// Where the ray from `origin` towards `toward` leaves the diamond inscribed in `rect`.

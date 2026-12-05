@@ -22,6 +22,8 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
 use std::f64::consts::{PI, TAU};
 
+use crate::math;
+
 use super::geom::{V2, box_overlap, ray_exit, segment_hits_box, segments_cross};
 
 pub struct Input<'a> {
@@ -722,7 +724,7 @@ impl<'a> Engine<'a> {
         let mut b = vec![0.0; m * m];
         for i in 0..m {
             for j in 0..m {
-                b[i * m + j] = dist.d[i * m + j].powi(2);
+                b[i * m + j] = dist.d[i * m + j] * dist.d[i * m + j];
             }
         }
         let row_mean: Vec<f64> = (0..m).map(|i| b[i * m..(i + 1) * m].iter().sum::<f64>() / m as f64).collect();
@@ -888,8 +890,8 @@ impl<'a> Engine<'a> {
             cyy += d.y * d.y;
             cxy += d.x * d.y;
         }
-        let theta = 0.5 * (2.0 * cxy).atan2(cxx - cyy);
-        let (s, c) = (-theta).sin_cos();
+        let theta = 0.5 * math::atan2(2.0 * cxy, cxx - cyy);
+        let (s, c) = (math::sin(-theta), math::cos(-theta));
         for &v in nodes {
             let d = self.pos[v] - centroid;
             self.pos[v] = V2::new(d.x * c - d.y * s, d.x * s + d.y * c);
@@ -1085,7 +1087,8 @@ impl<'a> Engine<'a> {
         let squeeze = |diff: f64| {
             let diff = diff.abs().rem_euclid(TAU);
             let diff = diff.min(TAU - diff);
-            if diff < MIN_ANGLE { (1.0 - diff / MIN_ANGLE).powi(2) } else { 0.0 }
+            let short = (1.0 - diff / MIN_ANGLE).max(0.0);
+            short * short
         };
         let other = |ei: usize, at: usize| {
             let (a, b) = self.scene_edges[ei];
@@ -1409,7 +1412,7 @@ impl<'a> Engine<'a> {
         for theta in angles {
             let diff = (theta - angle).abs().rem_euclid(TAU);
             let diff = diff.min(TAU - diff);
-            let cardinal = if tethered { 0.0 } else { 0.45 * (2.0 * theta).sin().abs() };
+            let cardinal = if tethered { 0.0 } else { 0.45 * math::sin(2.0 * theta).abs() };
             let angle_cost = diff * if tethered { 2.0 } else { 0.15 } + cardinal;
             for (si, stretch) in SATELLITE_STRETCH.into_iter().enumerate() {
                 let pos = at(self, theta, stretch);

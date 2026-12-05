@@ -1,0 +1,14 @@
+# Layout must be the same on every machine and in WASM, and these call the platform's maths
+# library. Use `crate::math` in trident-core instead.
+disallowed-methods = [
+    { path = "f64::sin", reason = "platform-dependent; use crate::math::sin" },
+    { path = "f64::cos", reason = "platform-dependent; use crate::math::cos" },
+    { path = "f64::sin_cos", reason = "platform-dependent; use crate::math::{sin, cos}" },
+    { path = "f64::tan", reason = "platform-dependent; add it to crate::math" },
+    { path = "f64::atan2", reason = "platform-dependent; use crate::math::atan2" },
+    { path = "f64::hypot", reason = "platform-dependent; use crate::math::hypot" },
+    { path = "f64::powi", reason = "platform-dependent; multiply instead" },
+    { path = "f64::powf", reason = "platform-dependent; add it to crate::math" },
+    { path = "f64::exp", reason = "platform-dependent; add it to crate::math" },
+    { path = "f64::ln", reason = "platform-dependent; add it to crate::math" },
+]
