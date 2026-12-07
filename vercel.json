@@ -3,5 +3,11 @@
   "framework": null,
   "installCommand": "npm install -g --force --allow-scripts=pnpm pnpm@12.22.0 && PATH=\"$(npm prefix -g)/bin:$PATH\" pnpm --dir web install --frozen-lockfile",
   "buildCommand": "./vercel-build-helper.sh",
-  "outputDirectory": "web/dist"
+  "outputDirectory": "web/dist",
+  "rewrites": [
+    {
+      "source": "/assets/worker-(.*)\\.js",
+      "destination": "/stale-worker.js"
+    }
+  ]
 }

@@ -23,11 +23,21 @@ function isIncoming(message: unknown): message is Incoming {
 }
 
 /**
- * JSON-RPC over `postMessage` to the language server in a Web Worker. If the server crashes,
- * every pending request fails, a fresh worker starts, and restart listeners re-open documents.
+ * Waits before each restart of a failed worker. A worker script that 404s, such as one a newer
+ * deploy removed, fails at once, so restarting without a wait fetches it in a tight loop.
+ * After the last wait the client stops restarting.
  */
-class LspClient {
-  private worker!: Worker;
+const RESTART_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000];
+
+/**
+ * JSON-RPC over `postMessage` to the language server in a Web Worker. If the server crashes,
+ * every pending request fails, a fresh worker starts after a wait, and restart listeners
+ * re-open documents.
+ */
+export class LspClient {
+  /** Undefined while the client waits to restart, or after it gave up. */
+  private worker: Worker | undefined;
+  private restarts = 0;
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly diagnosticsListeners = new Set<(params: PublishDiagnosticsParams) => void>();
@@ -41,9 +51,10 @@ class LspClient {
   }
 
   private start(): Promise<ServerCapabilities> {
-    this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    this.worker.onmessage = event => this.receive(event.data);
-    this.worker.onerror = () => this.restart("the language server stopped");
+    const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = event => this.receive(event.data);
+    worker.onerror = () => this.restart("the language server stopped");
+    this.worker = worker;
     const capabilities = this.request<InitializeResult>("initialize", {
       processId: null,
       rootUri: null,
@@ -54,11 +65,20 @@ class LspClient {
   }
 
   private restart(reason: string) {
-    this.worker.terminate();
+    this.worker?.terminate();
+    this.worker = undefined;
     for (const pending of this.pending.values()) pending.reject(new Error(reason));
     this.pending.clear();
-    void this.start();
-    for (const listener of this.restartListeners) listener();
+    const delay = RESTART_DELAYS_MS[this.restarts++];
+    if (delay === undefined) {
+      console.error(`The language server stopped and will not restart (${reason}). Reload the page.`);
+      return;
+    }
+    setTimeout(() => {
+      // A failed start reports itself through `onerror`, which calls `restart` again.
+      this.start().catch(() => {});
+      for (const listener of this.restartListeners) listener();
+    }, delay);
   }
 
   /** Calls `listener` after a crashed server was replaced, so open documents can be sent again. */
@@ -88,6 +108,7 @@ class LspClient {
 
   /** Sends a request and resolves with its result, or rejects with the server's error. */
   request<T>(method: string, params: unknown): Promise<T> {
+    if (!this.worker) return Promise.reject(new Error("the language server is not running"));
     const id = this.nextId++;
     this.worker.postMessage({ jsonrpc: "2.0", id, method, params });
     return new Promise<T>((resolve, reject) => {
@@ -95,8 +116,9 @@ class LspClient {
     });
   }
 
+  /** Dropped while no worker runs. Restart listeners send the open documents again. */
   notify(method: string, params: unknown) {
-    this.worker.postMessage({ jsonrpc: "2.0", method, params });
+    this.worker?.postMessage({ jsonrpc: "2.0", method, params });
   }
 
   didOpen(uri: string, text: string, version: number) {
