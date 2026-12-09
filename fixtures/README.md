@@ -9,6 +9,7 @@ The acceptance corpus for Trident. `crates/core/tests/fixtures.rs` turns the sce
 | `diagrams/*.trd` | Valid diagrams. Each has a `.expect.json` with the full facts. |
 | `errors/*.trd` | Diagrams with mistakes. Their expectations give the error lines and what still renders after recovery. |
 | `edits/*.json` | One canvas or editor edit applied to a fixture, with the facts expected afterwards. |
+| `layout/*.trd` | Diagrams that once laid out badly. `layout_quality.rs` holds each to the crossings, edges through boxes and fill it reached when it was fixed. |
 | `scale/*.trd` | Generated diagrams with 20, 60 and 150 nodes, used for layout metrics and timing. |
 | `baselines.json` | Layout metrics of the previous implementation. Its `fill` is the floor `layout_quality.rs` holds the layout to. |
 

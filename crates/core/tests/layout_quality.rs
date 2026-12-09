@@ -28,7 +28,7 @@ const SMALL_DIAGRAM_FILL: f64 = 0.75;
 fn fixtures() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
     let mut out = Vec::new();
-    for dir in ["diagrams", "scale"] {
+    for dir in ["diagrams", "layout", "scale"] {
         let mut files: Vec<PathBuf> = fs::read_dir(root.join(dir))
             .unwrap()
             .map(|e| e.unwrap().path())
@@ -76,6 +76,56 @@ fn layouts_are_clear_of_overlaps_and_edges_are_visible() {
             assert!(gap >= clearance - SLACK, "{key}: edge {} to {} shows {gap:.1}px, needs {clearance:.1}px", edge.from, edge.to);
         }
     }
+}
+
+/// Each file in `fixtures/layout`, with the most crossings and edges through boxes it may show
+/// and the least fill: what it reached when its layout was fixed, plus a little headroom.
+const FIXED_LAYOUTS: [(&str, usize, usize, f64); 1] = [("plant-game.trd", 21, 5, 0.22)];
+
+#[test]
+fn layouts_that_were_fixed_stay_fixed() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/layout");
+    let mut listed: Vec<&str> = FIXED_LAYOUTS.iter().map(|&(file, ..)| file).collect();
+    let mut found: Vec<String> = fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    listed.sort_unstable();
+    found.sort_unstable();
+    assert_eq!(listed, found, "every file in fixtures/layout needs limits in FIXED_LAYOUTS");
+
+    for (file, crossings, through, fill) in FIXED_LAYOUTS {
+        let src = metrics::without_pos(&fs::read_to_string(root.join(file)).unwrap());
+        let m = metrics::measure(&scene(&src, &SceneOpts::default()));
+        assert!(m.crossings <= crossings, "{file}: {} crossings, at most {crossings} allowed", m.crossings);
+        assert!(m.through <= through, "{file}: {} edges through boxes, at most {through} allowed", m.through);
+        assert!(m.fill >= fill, "{file}: fill {:.2} is below {fill:.2}", m.fill);
+    }
+}
+
+/// Nudging a node inside a group may make room in the groups next to it, but most of the
+/// diagram must stay put. Before, every nudge re-settled the whole diagram and the nodes
+/// outside the group moved a median of 130px.
+#[test]
+fn nudging_a_node_in_a_group_leaves_the_other_groups_in_place() {
+    const NUDGE: f64 = 20.0;
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/layout/plant-game.trd");
+    let src = metrics::without_pos(&fs::read_to_string(path).unwrap());
+    let before = scene(&src, &SceneOpts::default());
+    let nodes = metrics::nodes(&before);
+    let mut moves = Vec::new();
+    for key in ["Plant", "PlantRepository", "Effect", "Traits", "Weather", "GameConfig"] {
+        let node = nodes.iter().find(|n| n.key == key).unwrap();
+        for (dx, dy) in [(NUDGE, 0.0), (0.0, NUDGE)] {
+            let pin = trident_core::Pin { key: key.into(), x: node.local.x + dx, y: node.local.y + dy, w: None, h: None };
+            let after = scene(&src, &SceneOpts { pins: vec![pin] });
+            for moved in metrics::nodes(&after).into_iter().filter(|m| m.parent != node.parent) {
+                let was = nodes.iter().find(|n| n.key == moved.key).unwrap().rect;
+                moves.push((moved.rect.x - was.x).hypot(moved.rect.y - was.y));
+            }
+        }
+    }
+    moves.sort_by(f64::total_cmp);
+    let at = |q: f64| moves[((moves.len() - 1) as f64 * q).round() as usize];
+    assert!(at(0.5) <= 1.0, "nodes outside the nudged group moved a median of {:.0}px", at(0.5));
+    assert!(at(0.9) <= NUDGE + 1.0, "a tenth of the nodes outside the nudged group moved over {:.0}px", at(0.9));
 }
 
 #[test]

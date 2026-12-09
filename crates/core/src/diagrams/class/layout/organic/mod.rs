@@ -12,10 +12,13 @@
 //!
 //! A group is laid out before anyone knows where its outside connections lead, so
 //! afterwards each group is mirrored horizontally and/or vertically when that makes
-//! the edges leaving it shorter and less tangled.
+//! the edges leaving it shorter and less tangled. Last, with every edge in view, the
+//! groups are drawn together and edges are threaded out of boxes they run through
+//! (see [`polish`]).
 
 mod engine;
 mod geom;
+mod polish;
 
 use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::{PI, TAU};
@@ -71,6 +74,8 @@ fn layout_unlocked(ctx: &Ctx) -> Local {
     if diagram.groups.len() > 1 {
         refine_groups_top_down(ctx, &mut local);
         mirror_groups(ctx, &mut local, true, false);
+        polish::compact(ctx, &mut local);
+        polish::unthread(ctx, &mut local);
     }
     local
 }
@@ -399,7 +404,9 @@ fn place_children_locked(ctx: &Ctx, gid: GroupId, local: &mut Local, unlocked: &
         tether_to_initial: true,
     };
 
-    let centers = if any_item_locked { engine::layout(&input, &params) } else { engine::settle(&input, &params) };
+    // With nothing locked at this level, only a child group changed size: make room for it
+    // and leave the rest as it was, rather than settling everything again.
+    let centers = if any_item_locked { engine::layout(&input, &params) } else { engine::separate(&input, &params) };
 
     for (i, &item) in items.iter().enumerate() {
         let top_left = centers[i] - footprints[i].size * 0.5 - footprints[i].offset;
@@ -425,6 +432,9 @@ fn refine_groups_top_down(ctx: &Ctx, local: &mut Local) {
         if !any_refined {
             break;
         }
+        // Refinement pulls the boxes with outside edges to the rim of their group, which can
+        // leave it hollow. Close it up before the parents settle around the new sizes.
+        polish::compact(ctx, local);
         relax_groups_bottom_up(ctx, local);
     }
 }
