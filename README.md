@@ -173,12 +173,17 @@ cd e2e && pnpm install --ignore-workspace && pnpm exec playwright test
 
 To compare layouts outside the browser, run `cargo run --release --example layout_preview -- --unlock` from the repository root. It prints crossings, overlaps, edge gaps and timings for every fixture. Add `--svg DIR` to write previews.
 
+Every icon is rendered from `assets/icon.svg`; see `assets/README.md`.
+
+To release the VS Code extension, bump `version` in `editors/vscode/package.json` and push a tag `vscode-v<version>`. The release workflow publishes it to the Visual Studio Marketplace and Open VSX (with the `VSCE_PAT` and `OVSX_PAT` secrets) and attaches the `.vsix` to a GitHub release.
+
 ## Architecture
 
 ```
 crates/core   trident-core   the language as pure functions: source text in, data out
 crates/lsp    trident-lsp    a language server: documents by URI, LSP plus trident/scene and trident/canvasEdit
 crates/cli    trident-cli    the `trd` command line: render, check, format, the language server over stdio, and shell completions
+assets/                      the icon every other icon is rendered from
 editors/                     a Tree-sitter grammar, a VS Code extension with trident-lsp as WASM, and a Zed extension that starts `trd lsp`
 web/                         React app: an LSP client with a canvas
 fixtures/                    acceptance corpus (see fixtures/README.md)
@@ -303,3 +308,7 @@ group Outer {
     OuterClass --> Nested
 }
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). Fira Code, which the renderer embeds, is under the SIL Open Font License (`web/public/FiraCode-OFL.txt`).
